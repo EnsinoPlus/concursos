@@ -83,6 +83,8 @@ const MODULOS = [
 function abrir(modulo, rolarParaAreas) {
   if (estadoConteudo !== 'ok') { telaConteudo(); return; }
   if (modulo !== 'inicio' && modulo !== 'perfil' && modulo !== 'planos' && !area()) { modulo = 'inicio'; rolarParaAreas = true; }
+  // Só volta ao topo quando troca de tela. Marcar, riscar, confirmar etc. redesenham a mesma tela e mantêm a posição.
+  const trocouDeTela = estado.modulo !== modulo;
   estado.modulo = modulo;
   const render = {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
@@ -95,8 +97,10 @@ function abrir(modulo, rolarParaAreas) {
   atualizarCabecalho();
   icones();
   if (rolarParaAreas) { const el = document.getElementById('bloco-areas'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  else window.scrollTo({ top: 0, behavior: 'smooth' });
+  else if (trocouDeTela) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+// Leva a tela até o início da questão (usado ao ir para outra questão).
+function rolarParaQuestao() { const el = document.getElementById('painel'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function atualizarCabecalho() {
   mostrarCronometro();
   const a = area();
@@ -321,8 +325,9 @@ function navegar(passo) {
   estado.qIdx = (estado.qIdx + passo + n) % n;
   estado.escolhida = null; estado.riscadas = new Set();
   abrir('questoes');
+  rolarParaQuestao();
 }
-function irParaQuestao(i) { estado.qIdx = i; estado.escolhida = null; estado.riscadas = new Set(); abrir('questoes'); }
+function irParaQuestao(i) { estado.qIdx = i; estado.escolhida = null; estado.riscadas = new Set(); abrir('questoes'); rolarParaQuestao(); }
 async function confirmar() {
   if (!estado.escolhida) { alert('Selecione uma alternativa antes de confirmar.'); return; }
   const q = questoesFiltradas()[estado.qIdx];
