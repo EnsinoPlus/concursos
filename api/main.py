@@ -336,6 +336,11 @@ if SITE_DIR and os.path.isdir(SITE_DIR):
         resposta.headers.setdefault("X-Content-Type-Options", "nosniff")
         resposta.headers.setdefault("X-Frame-Options", "DENY")
         resposta.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        # Páginas, scripts e estilos: o navegador sempre confere se há versão nova (ETag), para uma
+        # publicação valer na hora, inclusive no celular. Fontes, imagens e vendor podem ficar guardados.
+        caminho = request.url.path
+        if caminho.endswith("/") or caminho.endswith((".html", ".js", ".css", ".webmanifest")) and not caminho.startswith("/vendor/"):
+            resposta.headers["Cache-Control"] = "no-cache"
         return resposta
 
     app.mount("/", StaticFiles(directory=SITE_DIR, html=True), name="site")
