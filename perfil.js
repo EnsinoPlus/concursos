@@ -49,7 +49,7 @@ function renderPerfil() {
 
     <form onsubmit="salvarPerfil(event)" class="grid sm:grid-cols-2 gap-4">
       <label class="text-xs font-bold sm:col-span-2">Nome completo<input name="nome" required minlength="2" maxlength="120" value="${esc(p.nome || '')}" class="${campo} mt-1" autocomplete="name"></label>
-      <label class="text-xs font-bold">E-mail<input value="${esc(p.email)}" disabled class="${campo} mt-1 opacity-60"><span class="font-normal text-[11px] text-slate-500">O e-mail é o da sua conta Ensino Plus e não muda aqui.</span></label>
+      <label class="text-xs font-bold">E-mail<input value="${esc(p.email)}" disabled class="${campo} mt-1 opacity-60"><span class="font-normal text-[11px] text-slate-500">O e-mail é o do seu login e não muda aqui.</span></label>
       <label class="text-xs font-bold">WhatsApp<input name="whatsapp" value="${esc(p.whatsapp || '')}" placeholder="(85) 99999-9999" inputmode="tel" class="${campo} mt-1" autocomplete="tel"></label>
       <label class="text-xs font-bold">Cidade<input name="cidade" maxlength="80" value="${esc(p.cidade || '')}" class="${campo} mt-1" autocomplete="address-level2"></label>
       <label class="text-xs font-bold">Estado<select name="uf" class="${campo} mt-1"><option value="">—</option>${UFS.map(u => `<option ${u === p.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
@@ -62,10 +62,11 @@ function renderPerfil() {
 
     <form onsubmit="trocarSenha(event)" class="pt-5 border-t border-slate-200 dark:border-slate-800 grid sm:grid-cols-3 gap-3 items-end">
       <h3 class="sm:col-span-3 font-bold text-sm">Alterar senha</h3>
+      <label class="text-xs font-bold sm:col-span-3">Senha atual<input name="s0" type="password" required class="${campo} mt-1" autocomplete="current-password"></label>
       <label class="text-xs font-bold">Nova senha<input name="s1" type="password" required minlength="6" class="${campo} mt-1" autocomplete="new-password"></label>
       <label class="text-xs font-bold">Repita a nova senha<input name="s2" type="password" required minlength="6" class="${campo} mt-1" autocomplete="new-password"></label>
       <button class="${BOTAO2}"><i data-lucide="key-round" class="w-4 h-4"></i> Alterar senha</button>
-      <p class="sm:col-span-3 text-[11px] text-slate-500">A senha vale para todos os sistemas Ensino Plus que usam esta conta.</p>
+      <p class="sm:col-span-3 text-[11px] text-slate-500">A senha é a que você usa para entrar nesta página.</p>
     </form>
   </div>`;
 }
@@ -116,7 +117,7 @@ async function trocarSenha(ev) {
   ev.preventDefault();
   const f = ev.target;
   if (f.s1.value !== f.s2.value) { avisoPerfil('As duas senhas não são iguais.', true); return; }
-  const { error } = await sb.auth.updateUser({ password: f.s1.value });
-  if (error) { avisoPerfil(/different from the old/i.test(error.message) ? 'A nova senha precisa ser diferente da atual.' : traduzErro(error), true); return; }
-  f.reset(); avisoPerfil('Senha alterada.');
+  try { await apiConta('/trocar-senha', { atual: f.s0.value, nova: f.s1.value }); }
+  catch (e) { avisoPerfil(traduzErro(e), true); return; }
+  f.reset(); avisoPerfil('Senha alterada. Os outros aparelhos conectados precisarão entrar de novo.');
 }

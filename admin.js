@@ -2,8 +2,10 @@
 // ÁREA ADMINISTRATIVA — só entra quem está na tabela admins do banco.
 // =====================================================================
 const API = window.API_CONCURSOS || (['127.0.0.1', 'localhost'].includes(location.hostname) ? 'http://127.0.0.1:8765/api' : '/api');
-const sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+// Mesma sessão da página dos alunos (guardada neste navegador): quem já entrou lá, entra aqui direto.
+const CHAVE_SESSAO = 'concursos-sessao';
 let token = null;
+try { token = localStorage.getItem(CHAVE_SESSAO); } catch (e) {}
 let MATERIAS = [];
 let aba = 'resumo';
 const filtros = { alunos: { busca: '', pagina: 0 }, questoes: { materia: '', busca: '', revisada: '', pagina: 0 }, cards: { materia: '' }, reportes: { status: 'aberto', pagina: 0 } };
@@ -42,7 +44,7 @@ function telaEntrar(msg) {
   document.getElementById('abas').innerHTML = '';
   document.getElementById('conteudo').innerHTML = `<form onsubmit="entrar(event)" class="${CARTAO} max-w-sm mx-auto mt-10 space-y-3">
     <h1 class="text-lg font-extrabold">Entrar na administração</h1>
-    <p class="text-xs text-slate-600 dark:text-slate-400">Use sua conta Ensino Plus. Só administradores têm acesso.</p>
+    <p class="text-xs text-slate-600 dark:text-slate-400">Use sua conta do Ensino Plus Concursos. Só administradores têm acesso.</p>
     ${msg ? `<p class="text-xs p-3 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">${esc(msg)}</p>` : ''}
     <input id="e-email" type="email" required placeholder="E-mail" class="${CAMPO}" autocomplete="email">
     <input id="e-senha" type="password" required placeholder="Senha" class="${CAMPO}" autocomplete="current-password">
@@ -52,14 +54,24 @@ function telaEntrar(msg) {
 }
 async function entrar(ev) {
   ev.preventDefault();
-  const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('e-email').value.trim(), password: document.getElementById('e-senha').value });
-  if (error) telaEntrar(/Invalid login/i.test(error.message) ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar.');
+  try {
+    const r = await fetch(API + '/conta/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: document.getElementById('e-email').value.trim(), senha: document.getElementById('e-senha').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { telaEntrar(typeof d.detail === 'string' ? d.detail : 'Não foi possível entrar.'); return; }
+    token = d.token;
+    try { localStorage.setItem(CHAVE_SESSAO, token); } catch (e) {}
+    iniciarAdmin();
+  } catch (e) { telaEntrar('Sem conexão. Tente de novo.'); }
 }
-async function sair() { await sb.auth.signOut(); }
+async function sair() {
+  try { await api('/conta/sair', { method: 'POST' }); } catch (e) {}
+  token = null;
+  try { localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
+  iniciarAdmin();
+}
 
-sb.auth.onAuthStateChange(async (ev, sessao) => {
-  token = sessao ? sessao.access_token : null;
-  if (ev === 'TOKEN_REFRESHED') return;
+async function iniciarAdmin() {
   if (!token) {
     // Se o servidor estiver com ADMIN_SEM_LOGIN ligado, a administração abre sem entrar.
     try { const eu = await api('/admin/eu'); if (eu.sem_login) { abrirSemLogin(eu); return; } } catch (e) {}
@@ -71,13 +83,18 @@ sb.auth.onAuthStateChange(async (ev, sessao) => {
     MATERIAS = await fetch(API + '/materias').then(r => r.json());
     mostrar(aba);
   } catch (e) {
+    if (/Login expirado|Faça login/.test(e.message)) {   // sessão vencida: pede para entrar de novo
+      token = null; try { localStorage.removeItem(CHAVE_SESSAO); } catch (x) {}
+      telaEntrar('Sua sessão venceu. Entre de novo.'); return;
+    }
     document.getElementById('abas').innerHTML = '';
     document.getElementById('conteudo').innerHTML = `<div class="${CARTAO} max-w-md mx-auto mt-10 space-y-3 text-sm">
       <strong class="block">Sem acesso à administração</strong>
       <p class="text-slate-600 dark:text-slate-400">${esc(e.message)}. Peça para um administrador liberar sua conta.</p>
       <div class="flex gap-2"><a href="index.html" class="${BOTAO2}">Voltar para a página</a><button onclick="sair()" class="${BOTAO2}">Entrar com outra conta</button></div></div>`;
   }
-});
+}
+iniciarAdmin();
 
 async function abrirSemLogin(eu) {
   document.getElementById('adm-email').textContent = eu.email;
@@ -167,7 +184,7 @@ function validadeTexto(a) {
 function camposAluno(a, novo) {
   a = a || {};
   return `<div class="grid sm:grid-cols-2 gap-3">
-    ${novo ? `<label class="text-xs font-bold block sm:col-span-2">E-mail da conta Ensino Plus<input name="email" type="email" required class="${CAMPO} mt-1" placeholder="aluno@exemplo.com"></label>` : `<p class="sm:col-span-2 text-xs text-slate-500">${esc(a.email)}</p>`}
+    ${novo ? `<label class="text-xs font-bold block sm:col-span-2">E-mail do aluno<input name="email" type="email" required class="${CAMPO} mt-1" placeholder="aluno@exemplo.com"></label>` : `<p class="sm:col-span-2 text-xs text-slate-500">${esc(a.email)}</p>`}
     <label class="text-xs font-bold block sm:col-span-2">Nome ${novo ? '<span class="font-normal text-slate-500">(opcional)</span>' : ''}<input name="nome" maxlength="120" value="${esc(a.nome || '')}" class="${CAMPO} mt-1"></label>
     <label class="text-xs font-bold block">Plano<select name="plano" class="${CAMPO} mt-1">${['gratuito', 'mensal', 'anual', 'bloqueado'].filter(p => !novo || p !== 'bloqueado').map(p => `<option ${p === (a.plano || 'gratuito') ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
     <label class="text-xs font-bold block">Validade do plano<input name="plano_validade" type="date" value="${esc(a.plano_validade ? String(a.plano_validade).slice(0, 10) : '')}" class="${CAMPO} mt-1"><span class="font-normal text-[11px] text-slate-500">Só para mensal e anual. Vencido, volta para gratuito.</span></label>
@@ -227,7 +244,7 @@ async function editarAluno(id, dados, caixa) {
 async function apagarAluno(id) {
   const a = ALUNOS_TELA.find(x => x.id === id);
   if (!a) return;
-  if (!confirm(`Apagar o aluno ${a.nome || a.email} (${a.email})?\n\nIsso remove o cadastro dele deste projeto (plano, perfil, foto e progresso de estudo). A conta de login Ensino Plus continua existindo: se ele entrar de novo na página, volta como aluno novo, gratuito.\n\nPara impedir o acesso, mude o plano para "bloqueado" em vez de apagar.`)) return;
+  if (!confirm(`Apagar o aluno ${a.nome || a.email} (${a.email})?\n\nIsso remove o cadastro dele deste projeto (plano, perfil, foto e progresso de estudo). A conta de login continua existindo: se ele entrar de novo na página, volta como aluno novo, gratuito.\n\nPara impedir o acesso, mude o plano para "bloqueado" em vez de apagar.`)) return;
   await acao(() => api('/admin/alunos/' + id, { method: 'DELETE' }), 'Aluno apagado.');
   mostrar('alunos');
 }
@@ -667,7 +684,7 @@ async function abaAdmins() {
   conteudo(`<div class="space-y-4">
     <form onsubmit="adicionarAdmin(event)" class="${CARTAO} space-y-3">
       <h2 class="font-extrabold">Adicionar administrador</h2>
-      <p class="text-xs text-slate-600 dark:text-slate-400">Digite o e-mail da conta Ensino Plus da pessoa. Se ela já entrou na página, vira administradora na hora. Se ainda não entrou, fica como convite e vira administradora no primeiro login.</p>
+      <p class="text-xs text-slate-600 dark:text-slate-400">Digite o e-mail com que a pessoa entra na página. Se ela já entrou na página, vira administradora na hora. Se ainda não entrou, fica como convite e vira administradora no primeiro login.</p>
       <div class="flex flex-wrap gap-2"><input name="email" type="email" required placeholder="email@exemplo.com" class="${CAMPO} !w-72"><button class="${BOTAO}"><i data-lucide="user-plus" class="w-4 h-4"></i>Adicionar</button></div>
     </form>
     <div class="${CARTAO} space-y-3"><h2 class="font-extrabold">Administradores <span class="text-slate-500 font-semibold">(${r.admins.length})</span></h2>

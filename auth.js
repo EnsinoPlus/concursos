@@ -1,32 +1,66 @@
 // =====================================================================
-// LOGIN — usa a mesma conta Ensino Plus (Supabase) dos outros sistemas.
-// Precisa de config.js (SUPABASE_URL e SUPABASE_ANON_KEY, chave pública).
+// LOGIN — contas próprias do Ensino Plus Concursos (separadas dos outros sistemas Ensino Plus).
+// A API cuida de tudo (api/contas.py). A página guarda só o código da sessão neste navegador.
 // =====================================================================
-// Login com Google desligado por enquanto: o Supabase compartilhado precisa liberar o endereço da página
-// (Authentication > URL Configuration > Redirect URLs). Quando liberar, troque para true.
-const LOGIN_GOOGLE = false;
+const CHAVE_SESSAO = 'concursos-sessao';
 
 // Se o login é obrigatório vem da administração (Textos da página > Acesso). null = ainda não sabemos.
 let loginObrigatorio = null;
 function aplicarRegraDeLogin() {
   if (loginObrigatorio === null) return;
-  if (loginObrigatorio && !usuario) { modoLogin = 'entrar'; telaLogin(); }
+  if (modoLogin === 'nova' || modoLogin === 'confirmando') return;   // telas abertas por link do e-mail
+  if (loginObrigatorio && !usuario) { if (!document.getElementById('tela-login')) { modoLogin = 'entrar'; telaLogin(); } }
   else esconderLogin();
   if (!loginObrigatorio && typeof iniciarConteudo === 'function') iniciarConteudo();
 }
-const sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
 let usuario = null;
 let ehAdmin = false;
 let tokenAtual = null;
 var perfil = null; // preenchido por perfil.js
-let modoLogin = 'entrar'; // entrar | criar | recuperar
+let modoLogin = 'entrar'; // entrar | criar | recuperar | reenviar | nova (nova senha, pelo link do e-mail) | confirmando
+let linkNovaSenha = null;
+
+async function apiConta(caminho, corpo) {
+  const h = { 'Content-Type': 'application/json' };
+  if (tokenAtual) h.Authorization = 'Bearer ' + tokenAtual;
+  let r;
+  try { r = await fetch(API + '/conta' + caminho, { method: corpo === undefined ? 'GET' : 'POST', headers: h, body: corpo === undefined ? undefined : JSON.stringify(corpo) }); }
+  catch (e) { throw new Error('Sem conexão. Verifique sua internet e tente de novo.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(typeof d.detail === 'string' ? d.detail : 'Confira os dados e tente de novo.'); e.status = r.status; throw e; }
+  return d;
+}
 
 function telaLogin(msg, tipo) {
   let el = document.getElementById('tela-login');
   if (!el) { el = document.createElement('div'); el.id = 'tela-login'; document.body.appendChild(el); }
-  const titulo = { entrar: 'Entrar', criar: 'Criar conta', recuperar: 'Recuperar senha' }[modoLogin];
+  const titulo = { entrar: 'Entrar', criar: 'Criar conta', recuperar: 'Recuperar senha', reenviar: 'Reenviar confirmação', nova: 'Criar nova senha', confirmando: 'Confirmando seu e-mail' }[modoLogin];
+  const subtitulo = {
+    recuperar: 'Enviaremos um link para você criar uma nova senha.',
+    reenviar: 'Enviaremos de novo o link para confirmar seu e-mail.',
+    nova: 'Escolha uma nova senha para sua conta.',
+    confirmando: 'Só um instante...'
+  }[modoLogin] || 'Entre ou crie sua conta para estudar.';
   const aviso = msg ? `<p class="text-xs p-3 rounded-xl ${tipo === 'ok' ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300'}">${esc(msg)}</p>` : '';
   const campo = 'w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm';
+  const so_email = modoLogin === 'recuperar' || modoLogin === 'reenviar';
+  let corpo;
+  if (modoLogin === 'confirmando') corpo = '';
+  else if (modoLogin === 'nova') corpo = `
+    <input id="login-senha" type="password" required minlength="6" placeholder="Nova senha (mínimo 6 caracteres)" class="${campo}" autocomplete="new-password">
+    <input id="login-senha2" type="password" required minlength="6" placeholder="Repita a nova senha" class="${campo}" autocomplete="new-password">
+    <button id="login-botao" class="${BOTAO} w-full">Salvar nova senha</button>`;
+  else corpo = `
+    ${modoLogin === 'criar' ? `<input id="login-nome" required minlength="2" maxlength="120" placeholder="Seu nome" class="${campo}" autocomplete="name">` : ''}
+    <input id="login-email" type="email" required placeholder="E-mail" class="${campo}" autocomplete="email">
+    ${so_email ? '' : `<input id="login-senha" type="password" required minlength="6" placeholder="${modoLogin === 'criar' ? 'Crie uma senha (mínimo 6 caracteres)' : 'Senha'}" class="${campo}" autocomplete="${modoLogin === 'criar' ? 'new-password' : 'current-password'}">`}
+    <button id="login-botao" class="${BOTAO} w-full">${{ entrar: 'Entrar', criar: 'Criar conta', recuperar: 'Enviar link', reenviar: 'Reenviar link' }[modoLogin]}</button>
+    <div class="flex justify-between gap-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+      ${modoLogin === 'entrar'
+        ? `<button type="button" onclick="trocarModo('criar')">Criar conta</button><button type="button" onclick="trocarModo('recuperar')">Esqueci a senha</button>`
+        : `<button type="button" onclick="trocarModo('entrar')">Voltar para entrar</button>`}
+    </div>
+    ${loginObrigatorio === false ? `<button type="button" onclick="esconderLogin()" class="w-full text-xs font-semibold text-slate-500 hover:text-slate-700">Continuar sem conta</button>` : ''}`;
   el.className = 'fixed inset-0 z-[100] bg-[#eaedf2] dark:bg-[#0b0f19] flex items-center justify-center p-4 overflow-y-auto';
   el.innerHTML = `<form onsubmit="enviarLogin(event)" class="${CARTAO} w-full max-w-sm space-y-4">
     <div class="flex items-center gap-2.5">
@@ -35,88 +69,108 @@ function telaLogin(msg, tipo) {
     </div>
     <div>
       <h1 class="text-lg font-extrabold">${titulo}</h1>
-      <p class="text-xs text-slate-600 dark:text-slate-400">${modoLogin === 'recuperar' ? 'Enviaremos um link para você criar uma nova senha.' : 'Use a mesma conta dos sistemas Ensino Plus.'}</p>
+      <p class="text-xs text-slate-600 dark:text-slate-400">${subtitulo}</p>
     </div>
     ${aviso}
-    ${modoLogin === 'criar' ? `<input id="login-nome" required placeholder="Seu nome" class="${campo}" autocomplete="name">` : ''}
-    <input id="login-email" type="email" required placeholder="E-mail" class="${campo}" autocomplete="email">
-    ${modoLogin !== 'recuperar' ? `<input id="login-senha" type="password" required minlength="6" placeholder="Senha" class="${campo}" autocomplete="${modoLogin === 'criar' ? 'new-password' : 'current-password'}">` : ''}
-    <button id="login-botao" class="${BOTAO} w-full">${{ entrar: 'Entrar', criar: 'Criar conta', recuperar: 'Enviar link' }[modoLogin]}</button>
-    ${LOGIN_GOOGLE && modoLogin !== 'recuperar' ? `<button type="button" onclick="entrarGoogle()" class="${BOTAO2} w-full">Entrar com Google</button>` : ''}
-    <div class="flex justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-      ${modoLogin === 'entrar'
-        ? `<button type="button" onclick="trocarModo('criar')">Criar conta</button><button type="button" onclick="trocarModo('recuperar')">Esqueci a senha</button>`
-        : `<button type="button" onclick="trocarModo('entrar')">Voltar para entrar</button>`}
-    </div>
+    ${corpo}
   </form>`;
 }
-function trocarModo(m) { modoLogin = m; telaLogin(); }
+function trocarModo(m, msg, tipo) { modoLogin = m; telaLogin(msg, tipo); }
 function esconderLogin() { const el = document.getElementById('tela-login'); if (el) el.remove(); }
-
-function traduzErro(e) {
-  const m = (e && e.message) || '';
-  if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
-  if (/Email not confirmed/i.test(m)) return 'Confirme seu e-mail antes de entrar (veja sua caixa de entrada).';
-  if (/already registered|already exists/i.test(m)) return 'Este e-mail já tem conta. Use "Entrar".';
-  if (/Password should be/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
-  if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Aguarde alguns minutos.';
-  return 'Não foi possível concluir. Tente de novo.';
-}
+function traduzErro(e) { return (e && e.message) || 'Não foi possível concluir. Tente de novo.'; }
 
 async function enviarLogin(ev) {
   ev.preventDefault();
-  const email = document.getElementById('login-email').value.trim();
-  const senhaEl = document.getElementById('login-senha');
+  const valor = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const email = valor('login-email').trim(), senha = valor('login-senha');
   const botao = document.getElementById('login-botao');
-  botao.disabled = true; botao.textContent = 'Aguarde...';
+  if (modoLogin === 'nova' && senha !== valor('login-senha2')) { telaLogin('As duas senhas não são iguais.'); return; }
+  if (botao) { botao.disabled = true; botao.textContent = 'Aguarde...'; }
   try {
     if (modoLogin === 'entrar') {
-      const { error } = await sb.auth.signInWithPassword({ email, password: senhaEl.value });
-      if (error) throw error;
+      definirSessao(await apiConta('/entrar', { email, senha }));
     } else if (modoLogin === 'criar') {
-      const nome = document.getElementById('login-nome').value.trim();
-      const { data, error } = await sb.auth.signUp({ email, password: senhaEl.value, options: { data: { full_name: nome, name: nome } } });
-      if (error) throw error;
-      if (!data.session) { modoLogin = 'entrar'; telaLogin('Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre.', 'ok'); }
-    } else {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-      if (error) throw error;
-      modoLogin = 'entrar'; telaLogin('Se o e-mail tiver conta, você vai receber o link em instantes.', 'ok');
+      const r = await apiConta('/criar', { nome: valor('login-nome').trim(), email, senha });
+      trocarModo('entrar', r.mensagem + ' Abra o e-mail e clique no botão para confirmar.', 'ok');
+    } else if (modoLogin === 'recuperar') {
+      await apiConta('/recuperar', { email });
+      trocarModo('entrar', 'Se este e-mail tiver conta, o link para criar uma nova senha chega em instantes. Confira também o spam.', 'ok');
+    } else if (modoLogin === 'reenviar') {
+      await apiConta('/reenviar-confirmacao', { email });
+      trocarModo('entrar', 'Se a conta ainda não estiver confirmada, o link chega em instantes. Confira também o spam.', 'ok');
+    } else if (modoLogin === 'nova') {
+      const r = await apiConta('/nova-senha', { token: linkNovaSenha, senha });
+      linkNovaSenha = null; modoLogin = 'entrar';
+      definirSessao(r);
+      if (typeof avisoPerfil === 'function') avisoPerfil('Senha alterada. Você já está dentro da sua conta.');
     }
   } catch (e) {
-    telaLogin(traduzErro(e));
+    if (e.status === 403 && modoLogin === 'entrar') {
+      telaLogin(e.message);
+      const div = document.querySelector('#tela-login form > div:last-child');
+      if (div) div.insertAdjacentHTML('beforeend', `<button type="button" onclick="trocarModo('reenviar')">Reenviar confirmação</button>`);
+    } else telaLogin(traduzErro(e));
   }
 }
-async function entrarGoogle() {
-  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
-  if (error) telaLogin(traduzErro(error));
+async function sair() {
+  try { await apiConta('/sair', {}); } catch (e) {}
+  definirSessao(null);
 }
-async function sair() { await sb.auth.signOut(); }
 
 function mostrarUsuario() {
   const el = document.getElementById('usuario-area');
   if (!el) return;
-  if (!usuario) { ehAdmin = false; el.innerHTML = ''; return; }
-  const nome = (perfil && perfil.nome) || (usuario.user_metadata && (usuario.user_metadata.full_name || usuario.user_metadata.name)) || usuario.email;
+  if (!usuario) {
+    ehAdmin = false;
+    // Com o login opcional, a pessoa pode estudar sem conta; o botão leva à tela de entrar/criar conta.
+    el.innerHTML = `<button onclick="trocarModo('entrar')" class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-1.5"><i data-lucide="log-in" class="w-4 h-4"></i>Entrar</button>`;
+    icones(); return;
+  }
+  const nome = (perfil && perfil.nome) || usuario.nome || usuario.email;
   el.innerHTML = (ehAdmin ? `<a href="admin.html" title="Área administrativa" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900">Admin</a>` : '') +
     `<button onclick="abrir('perfil')" title="Meu perfil" class="flex items-center gap-2 rounded-full hover:opacity-80">${typeof avatar === 'function' ? avatar('p') : ''}<span class="hidden lg:inline text-xs font-semibold text-slate-700 dark:text-slate-300 max-w-[140px] truncate">${esc(nome)}</span></button>
     <button onclick="sair()" title="Sair da conta" class="p-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700"><i data-lucide="log-out" class="w-4 h-4"></i></button>`;
   icones();
 }
 
-sb.auth.onAuthStateChange((evento, sessao) => {
-  usuario = sessao ? sessao.user : null;
-  tokenAtual = sessao ? sessao.access_token : null;
-  if (!usuario) { perfil = null; alunoRegistrado = false; conteudoIniciado = false; estadoConteudo = 'carregando'; if (typeof pararSincronizacao === 'function') pararSincronizacao(); }
-  else if (typeof iniciarConteudo === 'function') iniciarConteudo();
-  if (evento === 'PASSWORD_RECOVERY') {
-    const nova = prompt('Digite sua nova senha (mínimo 6 caracteres):');
-    if (nova) sb.auth.updateUser({ password: nova }).then(({ error }) => alert(error ? traduzErro(error) : 'Senha alterada.'));
+// Entrada ou saída da conta. `sessao` = { token, usuario } devolvido pela API, ou null para sair.
+function definirSessao(sessao) {
+  tokenAtual = sessao ? sessao.token : null;
+  usuario = sessao ? sessao.usuario : null;
+  try { if (tokenAtual) localStorage.setItem(CHAVE_SESSAO, tokenAtual); else localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
+  if (!usuario) {
+    perfil = null; aluno = null; alunoRegistrado = false; conteudoIniciado = false; estadoConteudo = 'carregando';
+    if (typeof pararSincronizacao === 'function') pararSincronizacao();
+  } else {
+    if (modoLogin !== 'nova') modoLogin = 'entrar';
+    esconderLogin();
+    if (typeof iniciarConteudo === 'function') iniciarConteudo();
+    registrarAluno(tokenAtual);
   }
   aplicarRegraDeLogin();
   mostrarUsuario();
-  if (usuario && (evento === 'SIGNED_IN' || evento === 'INITIAL_SESSION')) registrarAluno(sessao.access_token);
-});
+  if (!usuario && loginObrigatorio === false) abrir(estado.modulo);
+}
+
+// Na abertura: link de confirmação ou de nova senha vindo do e-mail, ou sessão guardada neste navegador.
+async function iniciarLogin() {
+  const p = new URLSearchParams(location.search);
+  const confirmar = p.get('confirmar'), nova = p.get('nova_senha');
+  if (confirmar || nova) history.replaceState(null, '', location.pathname);   // tira o código do endereço
+  if (confirmar) {
+    modoLogin = 'confirmando'; telaLogin();
+    try { const r = await apiConta('/confirmar', { token: confirmar }); modoLogin = 'entrar'; definirSessao(r); }
+    catch (e) { trocarModo('entrar', e.message + ' Se você já confirmou, é só entrar.'); }
+    return;
+  }
+  if (nova) { linkNovaSenha = nova; modoLogin = 'nova'; telaLogin(); return; }
+  let guardado = null;
+  try { guardado = localStorage.getItem(CHAVE_SESSAO); } catch (e) {}
+  if (!guardado) { definirSessao(null); return; }
+  tokenAtual = guardado;
+  try { definirSessao({ token: guardado, usuario: await apiConta('/eu') }); }
+  catch (e) { definirSessao(e.status === 401 ? null : { token: guardado, usuario: { email: '' } }); }
+}
 
 // Cadastra a pessoa como aluno de concursos (tabela alunos do banco concursos).
 let alunoRegistrado = false;
@@ -126,6 +180,7 @@ async function registrarAluno(token) {
   alunoRegistrado = true;
   try {
     const r = await fetch(API + '/alunos/entrar', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 401) { definirSessao(null); return; }
     if (!r.ok) throw new Error(r.status);
     aluno = await r.json();
     if (typeof sincronizarProgresso === 'function') sincronizarProgresso();
@@ -139,3 +194,5 @@ async function registrarAluno(token) {
     console.warn('Não foi possível registrar o aluno agora:', e.message);
   }
 }
+
+iniciarLogin();

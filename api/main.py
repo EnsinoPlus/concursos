@@ -181,49 +181,32 @@ def responder(qid: str, corpo: Resposta, request: Request):
     return {"acertou": letra == q["correta"].strip(), "correta": q["correta"].strip(), "comentario": q["comentario"]}
 
 
-# ---------- ALUNOS (login Ensino Plus via Supabase) ----------
-def _config_supabase():
-    url, chave = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_ANON_KEY")
-    if url and chave:
-        return url.rstrip("/"), chave
-    # No PC: lê do config.js da página (chave pública).
-    import re
-    arq = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.js")
-    txt = open(arq, encoding="utf-8").read()
-    url = re.search(r'SUPABASE_URL\s*=\s*"([^"]+)"', txt).group(1)
-    chave = re.search(r'SUPABASE_ANON_KEY\s*=\s*"([^"]+)"', txt).group(1)
-    return url.rstrip("/"), chave
+# ---------- LOGIN (contas próprias do Concursos; rotas em contas.py) ----------
+SESSAO_DIAS = 30
 
 
-SUPABASE_URL, SUPABASE_ANON_KEY = _config_supabase()
-_cache_tokens: dict[str, tuple[float, dict]] = {}
+def token_hash(bruto: str) -> str:
+    """No banco fica só o hash do código de sessão ou do link, nunca o código em si."""
+    import hashlib
+    return hashlib.sha256(bruto.encode()).hexdigest()
 
 
-def usuario_do_token(request: Request) -> dict:
-    """Confere o token de login com o Supabase e devolve o usuário."""
-    import json
-    import urllib.error
-    import urllib.request
-
+def sessao_do_pedido(request: Request) -> dict:
     cab = request.headers.get("authorization", "")
     if not cab.lower().startswith("bearer "):
         raise HTTPException(401, "Faça login")
-    token = cab[7:].strip()
-    agora = time.time()
-    if token in _cache_tokens and agora - _cache_tokens[token][0] < 300:
-        return _cache_tokens[token][1]
-    req = urllib.request.Request(
-        SUPABASE_URL + "/auth/v1/user", headers={"apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + token}
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            u = json.load(r)
-    except urllib.error.HTTPError:
+    linha = consulta("""select s.token, s.conta_id, c.email, c.nome, c.confirmado_em from sessoes s join contas c on c.id = s.conta_id
+                        where s.token = %s and s.expira_em > now()""", (token_hash(cab[7:].strip()),))
+    if not linha:
         raise HTTPException(401, "Login expirado. Entre de novo.")
-    if len(_cache_tokens) > 5000:
-        _cache_tokens.clear()
-    _cache_tokens[token] = (agora, u)
-    return u
+    return linha[0]
+
+
+def usuario_do_token(request: Request) -> dict:
+    """Confere a sessão e devolve o usuário (mesmo formato usado pelo resto da API)."""
+    s = sessao_do_pedido(request)
+    return {"id": str(s["conta_id"]), "email": s["email"], "email_confirmed_at": s["confirmado_em"],
+            "user_metadata": {"full_name": s["nome"]}}
 
 
 def expirar_planos():
@@ -310,6 +293,15 @@ try:
 except Exception as _e:  # dois processos ligando juntos podem colidir; o outro termina o serviço
     print("Aviso: tabelas da QAPI não preparadas agora:", _e)
 
+# Contas de login (contas.py). As tabelas são criadas na partida.
+from contas import rota as _rota_contas, preparar_tabelas as _preparar_contas  # noqa: E402
+
+app.include_router(_rota_contas)
+try:
+    _preparar_contas()
+except Exception as _e:
+    print("Aviso: tabelas de contas não preparadas agora:", _e)
+
 # Reportar erro em questão (reportes.py). A tabela é criada na partida.
 from reportes import rota as _rota_reportes, preparar_tabela as _preparar_reportes  # noqa: E402
 
@@ -322,13 +314,7 @@ except Exception as _e:
 
 # ---------- Site (página dos alunos e administração) servido pela própria API ----------
 if SITE_DIR and os.path.isdir(SITE_DIR):
-    import json as _json
-
     from fastapi.staticfiles import StaticFiles
-
-    # config.js é gerado na partida com a chave PÚBLICA do Supabase (nunca vai para o git).
-    with open(os.path.join(SITE_DIR, "config.js"), "w", encoding="utf-8") as _f:
-        _f.write("window.SUPABASE_URL = %s;\nwindow.SUPABASE_ANON_KEY = %s;\n" % (_json.dumps(SUPABASE_URL), _json.dumps(SUPABASE_ANON_KEY)))
 
     @app.middleware("http")
     async def cabecalhos_de_seguranca(request: Request, call_next):
