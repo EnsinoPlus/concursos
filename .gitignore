@@ -1,3 +1,6 @@
 config.js
 __pycache__/
 *.pyc
+# Conteúdo com gabarito: fica só no PC e no banco (repositório é público)
+db/dados_inicial.js
+db/flashcards.json
