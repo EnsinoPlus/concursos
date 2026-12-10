@@ -8,7 +8,7 @@ let token = null;
 try { token = localStorage.getItem(CHAVE_SESSAO); } catch (e) {}
 let MATERIAS = [];
 let aba = 'resumo';
-const filtros = { alunos: { busca: '', pagina: 0 }, questoes: { materia: '', busca: '', revisada: '', pagina: 0 }, cards: { materia: '' }, reportes: { status: 'aberto', pagina: 0 } };
+const filtros = { alunos: { busca: '', pagina: 0 }, questoes: { materia: '', busca: '', revisada: '', pagina: 0 }, cards: { materia: '' }, reportes: { status: 'aberto', pagina: 0 }, comentarios: { status: 'todos', pagina: 0 } };
 
 const CARTAO = 'bg-white dark:bg-[#111625] rounded-2xl p-5 border border-slate-300 dark:border-slate-800 shadow-sm';
 const BOTAO = 'px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs inline-flex items-center gap-1.5';
@@ -110,12 +110,12 @@ async function abrirSemLogin(eu) {
 }
 
 // ---------- ABAS ----------
-const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Reportes', 'flag'], ['cards', 'Flashcards', 'layers'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
+const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Reportes', 'flag'], ['comentarios', 'Comentários', 'message-circle'], ['cards', 'Flashcards', 'layers'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
 function mostrar(a) {
   aba = a;
   document.getElementById('abas').innerHTML = ABAS.map(([id, nome, ic]) => `<button onclick="mostrar('${id}')" class="px-3 py-2.5 border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 ${id === aba ? 'border-indigo-600 text-indigo-700 dark:text-indigo-300' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900'}"><i data-lucide="${ic}" class="w-4 h-4"></i>${nome}</button>`).join('');
   document.getElementById('conteudo').innerHTML = '<p class="text-sm text-slate-500">Carregando...</p>';
-  ({ resumo: abaResumo, alunos: abaAlunos, questoes: abaQuestoes, reportes: abaReportes, cards: abaCards, areas: abaAreas, materias: abaMaterias, textos: abaTextos, admins: abaAdmins, historico: abaHistorico })[a]().then(icones).catch(e => {
+  ({ resumo: abaResumo, alunos: abaAlunos, questoes: abaQuestoes, reportes: abaReportes, comentarios: abaComentarios, cards: abaCards, areas: abaAreas, materias: abaMaterias, textos: abaTextos, admins: abaAdmins, historico: abaHistorico })[a]().then(icones).catch(e => {
     document.getElementById('conteudo').innerHTML = `<p class="text-sm text-rose-600">${esc(e.message)}</p>`;
   });
 }
@@ -130,6 +130,7 @@ async function abaResumo() {
     ${bloco('Questões', r.questoes, `${r.questoes_nao_revisadas} aguardando revisão`)}
     ${bloco('Flashcards', r.flashcards)}
     ${bloco('Reportes de erro', r.reportes_abertos, 'abertos, enviados pelos alunos')}
+    ${bloco('Comentários', r.comentarios, 'denunciados: ' + r.comentarios_denunciados)}
     ${bloco('Matérias', MATERIAS.length)}
     ${bloco('Alunos com progresso', r.alunos_com_progresso, 'têm o progresso guardado na conta')}
     ${bloco('Respostas registradas', r.respostas_total, 'em questões respondidas pelos alunos')}
@@ -315,7 +316,7 @@ function formQuestao(i) {
     <label class="text-xs font-bold block">Enunciado<textarea name="enunciado" required rows="4" class="${CAMPO} mt-1">${esc(q.enunciado)}</textarea></label>
     ${letras.map(l => `<label class="text-xs font-bold flex items-center gap-2"><input type="radio" name="correta" value="${l}" ${q.correta === l ? 'checked' : ''} title="Marcar como correta"><span class="w-4">${l})</span><input name="alt${l}" value="${esc((q.alternativas || {})[l] || '')}" placeholder="${l === 'E' ? 'Alternativa E (opcional)' : 'Alternativa ' + l}" class="${CAMPO}"></label>`).join('')}
     <p class="text-[11px] text-slate-500">Marque o círculo da alternativa correta.</p>
-    <label class="text-xs font-bold block">Comentário / explicação<textarea name="comentario" rows="3" class="${CAMPO} mt-1">${esc(q.comentario)}</textarea></label>
+    <label class="text-xs font-bold block">Comentário / explicação (nas questões da QAPI, não aparece para o aluno)<textarea name="comentario" rows="3" class="${CAMPO} mt-1">${esc(q.comentario)}</textarea></label>
     <div class="grid sm:grid-cols-2 gap-3 items-end">
       <label class="text-xs font-bold">Fonte<input name="fonte" value="${esc(q.fonte)}" class="${CAMPO} mt-1"></label>
       <label class="text-xs font-bold inline-flex items-center gap-2 pb-2"><input type="checkbox" name="revisada" ${q.revisada ? 'checked' : ''}> Revisada por professor</label>
@@ -380,7 +381,7 @@ async function abrirQuestaoReportada(qid) {
     const r = await api(`/admin/questoes?busca=${encodeURIComponent(qid)}&limite=200`);
     const i = r.questoes.findIndex(q => q.id === qid);
     if (i < 0) { aviso('Questão não encontrada.', true); return; }
-    QUESTOES_TELA = r.questoes; VOLTAR_PARA = 'reportes'; formQuestao(i);
+    QUESTOES_TELA = r.questoes; VOLTAR_PARA = aba; formQuestao(i);
   } catch (e) { aviso(e.message, true); }
 }
 async function mudarReporte(id, status, varios) {
@@ -388,6 +389,44 @@ async function mudarReporte(id, status, varios) {
   await acao(() => api('/admin/reportes/' + id, { method: 'PATCH', body: JSON.stringify({ status, todos_da_questao: todos }) }),
     { resolvido: 'Reporte marcado como resolvido.', descartado: 'Reporte descartado.', aberto: 'Reporte reaberto.' }[status]);
   mostrar('reportes');
+}
+
+// ---------- COMENTÁRIOS DOS ALUNOS ----------
+async function abaComentarios() {
+  const f = filtros.comentarios;
+  const r = await api(`/admin/comentarios?status=${f.status}&pagina=${f.pagina}`);
+  const lista = r.comentarios.map(x => `<div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <strong>${esc(x.nome || 'Sem nome')}</strong><span class="text-slate-500">${esc(x.email)}</span>
+        <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">${esc(nomeMateria(x.materia))}</span>
+        <span class="font-mono">${esc(x.questao)}</span>
+        ${x.status === 'oculto' ? '<span class="px-2 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">oculto</span>' : ''}
+        ${x.denuncias ? `<span class="text-rose-600 font-bold">${x.denuncias} denúncia${x.denuncias > 1 ? 's' : ''}</span>` : ''}
+        <span class="ml-auto text-slate-500">${data(x.criado_em)}</span>
+      </div>
+      <p class="text-sm break-words whitespace-pre-line">${esc(x.texto)}</p>
+      <p class="text-xs text-slate-600 dark:text-slate-400 line-clamp-3">${esc(x.enunciado)} <strong class="text-emerald-700 dark:text-emerald-400">(Gabarito: ${esc(x.correta)})</strong></p>
+      <div class="flex flex-wrap gap-2">
+        ${x.status === 'visivel' ? `<button onclick="mudarComentario(${x.id}, 'oculto')" class="${BOTAO2}"><i data-lucide="eye-off" class="w-3.5 h-3.5"></i>Ocultar</button>` : ''}
+        ${x.status === 'oculto' || x.denuncias ? `<button onclick="mudarComentario(${x.id}, 'visivel')" class="${BOTAO2}"><i data-lucide="check" class="w-3.5 h-3.5"></i>${x.status === 'oculto' ? 'Voltar a mostrar' : 'Manter (não há problema)'}</button>` : ''}
+        <button onclick="abrirQuestaoReportada('${esc(x.questao)}')" class="${BOTAO2}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Abrir a questão</button>
+      </div>
+    </div>`).join('');
+  const op = (v, t) => `<option value="${v}" ${f.status === v ? 'selected' : ''}>${t}</option>`;
+  conteudo(`<div class="${CARTAO} space-y-4">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
+      <h2 class="font-extrabold">Comentários dos alunos <span class="text-slate-500 font-semibold">(denunciados: ${r.denunciados})</span></h2>
+      <select onchange="filtros.comentarios.status = this.value; filtros.comentarios.pagina = 0; mostrar('comentarios')" class="${CAMPO} !w-auto">
+        ${op('todos', 'Todos')}${op('denunciados', 'Denunciados')}${op('visiveis', 'Visíveis')}${op('ocultos', 'Ocultos')}</select>
+    </div>
+    <div class="space-y-3">${lista || '<p class="text-sm text-slate-500">Nenhum comentário aqui.</p>'}</div>
+    ${paginacao('comentarios', r.total, 50)}
+  </div>`);
+}
+async function mudarComentario(id, status) {
+  await acao(() => api('/admin/comentarios/' + id, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    status === 'oculto' ? 'Comentário ocultado.' : 'Comentário visível para os alunos.');
+  mostrar('comentarios');
 }
 
 // ---------- FLASHCARDS ----------

@@ -2,7 +2,7 @@
  "modulos": {
   "questoes": {
    "nome": "Caderno de Questões",
-   "desc": "Questões comentadas da sua área e das matérias básicas, com cartão de respostas."
+   "desc": "Questões da sua área e das matérias básicas, com comentários dos alunos e cartão de respostas."
   },
   "flashcards": {
    "nome": "Flashcards de Revisão",
@@ -50,7 +50,7 @@
   "questoes": [
    "Escolha a matéria no filtro (ou deixe \"Todas\").",
    "Marque uma alternativa e clique em Confirmar.",
-   "Errou? Use \"Mostrar explicação\" para entender e \"Mostrar resposta\" para ver a letra certa.",
+   "Errou? Use \"Mostrar resposta\" para ver a letra certa.",
    "Use o ícone de risco para eliminar alternativas.",
    "\"Salvar como flashcard\" leva a questão para sua revisão."
   ],
@@ -144,7 +144,7 @@
    "parcelas": 12
   },
   "beneficios": [
-   "Questões comentadas de todas as áreas",
+   "Questões de todas as áreas, com comentários dos alunos",
    "Flashcards com revisão espaçada",
    "Edital verticalizado da sua área",
    "Diagnóstico de pontos fracos e desempenho por matéria",

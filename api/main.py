@@ -171,14 +171,17 @@ class Resposta(BaseModel):
 @app.post("/api/questoes/{qid}/responder")
 def responder(qid: str, corpo: Resposta, request: Request):
     exigir_login_se_ativo(request)
-    linhas = consulta("select correta, comentario, alternativas from questoes where id = %s", (qid,))
+    linhas = consulta("select correta, comentario, alternativas, fonte from questoes where id = %s", (qid,))
     if not linhas:
         raise HTTPException(404, "Questão não encontrada")
     q = linhas[0]
     letra = corpo.resposta.strip().upper()[:1]
     if letra not in q["alternativas"]:
         raise HTTPException(400, "Alternativa inválida")
-    return {"acertou": letra == q["correta"].strip(), "correta": q["correta"].strip(), "comentario": q["comentario"]}
+    # Os comentários que vieram da QAPI não são confiáveis (citam súmulas e artigos errados): ficam no banco, mas não
+    # vão para o aluno. No lugar deles, a página mostra os comentários dos alunos (comentarios.py).
+    comentario = "" if q["fonte"] == "QAPI" else q["comentario"]
+    return {"acertou": letra == q["correta"].strip(), "correta": q["correta"].strip(), "comentario": comentario}
 
 
 # ---------- LOGIN (contas próprias do Concursos; rotas em contas.py) ----------
@@ -310,6 +313,15 @@ try:
     _preparar_reportes()
 except Exception as _e:
     print("Aviso: tabela de reportes não preparada agora:", _e)
+
+# Comentários dos alunos nas questões (comentarios.py). As tabelas são criadas na partida.
+from comentarios import rota as _rota_comentarios, preparar_tabelas as _preparar_comentarios  # noqa: E402
+
+app.include_router(_rota_comentarios)
+try:
+    _preparar_comentarios()
+except Exception as _e:
+    print("Aviso: tabelas de comentários não preparadas agora:", _e)
 
 
 # ---------- Site (página dos alunos e administração) servido pela própria API ----------

@@ -67,7 +67,7 @@ const BOTAO2 = 'px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-s
 
 // ---------- MÓDULOS ----------
 const MODULOS = [
-  { id: 'questoes', nome: 'Caderno de Questões', icone: 'check-square', grupo: 'pratica', desc: 'Questões comentadas da sua área e das matérias básicas, com cartão de respostas.' },
+  { id: 'questoes', nome: 'Caderno de Questões', icone: 'check-square', grupo: 'pratica', desc: 'Questões da sua área e das matérias básicas, com comentários dos alunos e cartão de respostas.' },
   { id: 'flashcards', nome: 'Flashcards de Revisão', icone: 'layers', grupo: 'pratica', desc: 'Cartões de memorização que voltam na hora certa conforme sua avaliação.' },
   { id: 'redacao', nome: 'Redação e Discursiva', icone: 'pen-line', grupo: 'pratica', desc: 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.' },
   { id: 'edital', nome: 'Edital Verticalizado', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
@@ -230,20 +230,20 @@ function renderQuestoes() {
 
   let retorno = '';
   if (resp && resp.acertou) {
-    retorno = `<div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-sm space-y-1"><strong class="text-emerald-800 dark:text-emerald-300">Resposta correta! Letra ${q.correta}.</strong><p class="text-slate-700 dark:text-slate-300">${md(q.comentario)}</p></div>`;
+    retorno = `<div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-sm space-y-1"><strong class="text-emerald-800 dark:text-emerald-300">Resposta correta! Letra ${q.correta}.</strong>${q.comentario ? `<p class="text-slate-700 dark:text-slate-300">${md(q.comentario)}</p>` : ''}</div>`;
   } else if (resp) {
     retorno = `<div class="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-sm space-y-3">
       <strong class="text-rose-800 dark:text-rose-300">Você errou esta questão.</strong>
       <div class="flex flex-wrap gap-2">
         <button onclick="revelar()" class="${BOTAO2}" title="Mostra a letra certa em verde nas alternativas"><i data-lucide="eye" class="w-4 h-4"></i> Mostrar resposta</button>
-        <button onclick="document.getElementById('explicacao').classList.toggle('hidden')" class="${BOTAO2}" title="Mostra a fundamentação da questão"><i data-lucide="book-open" class="w-4 h-4"></i> Mostrar explicação</button>
+        ${q.comentario ? `<button onclick="document.getElementById('explicacao').classList.toggle('hidden')" class="${BOTAO2}" title="Mostra a fundamentação da questão"><i data-lucide="book-open" class="w-4 h-4"></i> Mostrar explicação</button>` : ''}
       </div>
-      <p id="explicacao" class="hidden text-slate-700 dark:text-slate-300">${md(q.comentario)}</p>
+      ${q.comentario ? `<p id="explicacao" class="hidden text-slate-700 dark:text-slate-300">${md(q.comentario)}</p>` : ''}
     </div>`;
   }
 
   document.getElementById('painel').innerHTML = `<div class="${CARTAO} space-y-5">
-    ${cabecalhoModulo('Prática ativa', 'Caderno de Questões', 'Questões comentadas da sua área e das matérias básicas.')}
+    ${cabecalhoModulo('Prática ativa', 'Caderno de Questões', 'Questões da sua área e das matérias básicas, com comentários dos alunos.')}
     ${filtro}
     <div class="flex items-center justify-between text-xs flex-wrap gap-2">
       <span class="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Questão ${estado.qIdx + 1} de ${lista.length}</span>
@@ -255,6 +255,7 @@ function renderQuestoes() {
     <div class="space-y-2">${alternativas}</div>
     ${resp ? '' : `<button onclick="confirmar()" class="${BOTAO} w-full"><i data-lucide="check" class="w-4 h-4"></i> Confirmar resposta</button>`}
     ${retorno}
+    ${resp ? '<div id="comentarios"></div>' : ''}
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
       <button onclick="navegar(-1)" class="${BOTAO2}"><i data-lucide="chevron-left" class="w-4 h-4"></i> Anterior</button>
       <button onclick="salvarComoCard()" class="${BOTAO2}"><i data-lucide="layers" class="w-4 h-4"></i> Salvar como flashcard</button>
@@ -262,6 +263,98 @@ function renderQuestoes() {
     </div>
     ${caixaReporte(q)}
   </div>`;
+  if (resp) mostrarComentarios(q, resp);
+}
+// ---------- COMENTÁRIOS DOS ALUNOS ----------
+// Só aparecem depois que o aluno responde. Se ele errou e ainda não pediu a resposta, ficam fechados,
+// porque um comentário pode entregar a letra certa.
+const comentariosDaQuestao = {};   // id da questão -> lista recebida do servidor
+const rascunhos = {};              // id da questão -> texto que o aluno está escrevendo
+function donoDaSessao() { return typeof usuario !== 'undefined' && usuario ? usuario.id : null; }
+function mostrarComentarios(q, resp) {
+  const el = document.getElementById('comentarios');
+  if (!el || !usandoAPI) return;
+  const aberto = resp.acertou || resp.revelada || estado.comentariosAbertos === q.id;
+  if (!aberto) {
+    el.innerHTML = `<button onclick="abrirComentarios()" class="${BOTAO2} w-full"><i data-lucide="message-circle" class="w-4 h-4"></i> Ver comentários dos alunos (podem revelar a resposta)</button>`;
+    icones(); return;
+  }
+  const guardado = comentariosDaQuestao[q.id];
+  if (!guardado || guardado.dono !== donoDaSessao()) { el.innerHTML = '<p class="text-xs text-slate-500">Carregando comentários...</p>'; buscarComentarios(q.id); return; }
+  desenharComentarios(q.id);
+}
+function abrirComentarios() { estado.comentariosAbertos = questoesFiltradas()[estado.qIdx].id; abrir('questoes'); }
+// A resposta pode chegar depois que o aluno já passou para outra questão: só desenha se ainda for a da tela.
+function naTela(qid) {
+  const q = estado.modulo === 'questoes' && questoesFiltradas()[estado.qIdx];
+  return !!(q && q.id === qid && respostas()[qid] && document.getElementById('comentarios'));
+}
+async function chamarComentarios(caminho, metodo, corpo) {
+  let r;
+  try { r = await fetch(API + caminho, { method: metodo, headers: cabecalhos(!!corpo), body: corpo ? JSON.stringify(corpo) : undefined }); }
+  catch (e) { throw new Error('Sem conexão. Tente de novo.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível concluir agora. Tente de novo.');
+  return d;
+}
+async function buscarComentarios(qid) {
+  const dono = donoDaSessao();
+  try {
+    const d = await chamarComentarios(`/questoes/${encodeURIComponent(qid)}/comentarios`, 'GET');
+    comentariosDaQuestao[qid] = { dono, lista: d.comentarios };
+    if (naTela(qid)) desenharComentarios(qid);
+  } catch (e) {
+    if (naTela(qid)) document.getElementById('comentarios').innerHTML = `<p class="text-xs text-slate-500">Não foi possível carregar os comentários. <button onclick="buscarComentarios('${esc(qid)}')" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Tentar de novo</button></p>`;
+  }
+}
+function desenharComentarios(qid) {
+  const lista = comentariosDaQuestao[qid].lista, logado = !!donoDaSessao();
+  const item = c => `<li class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
+      <div class="flex items-center gap-2 text-xs text-slate-500">
+        <strong class="text-slate-800 dark:text-slate-200">${esc(c.nome)}</strong><span>${new Date(c.criado_em).toLocaleDateString('pt-BR')}</span>
+        <span class="ml-auto">${c.meu ? `<button onclick="apagarComentario(${c.id})" class="font-semibold hover:text-rose-600">Apagar</button>`
+          : c.denunciado ? 'Denunciado' : logado ? `<button onclick="denunciarComentario(${c.id})" class="font-semibold hover:text-rose-600">Denunciar</button>` : ''}</span>
+      </div>
+      <p class="text-sm text-slate-700 dark:text-slate-300 break-words">${esc(c.texto).replace(/\n/g, '<br>')}</p>
+    </li>`;
+  document.getElementById('comentarios').innerHTML = `<section class="space-y-3">
+    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Comentários dos alunos${lista.length ? ` (${lista.length})` : ''}</h3>
+    ${logado ? `<form onsubmit="enviarComentario(event)" class="space-y-2">
+      <label for="novo-comentario" class="sr-only">Seu comentário</label>
+      <textarea id="novo-comentario" required minlength="3" maxlength="1000" rows="3" placeholder="Explique a resposta ou tire uma dúvida com os colegas" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">${esc(rascunhos[qid] || '')}</textarea>
+      <div class="flex items-center justify-between gap-2 flex-wrap"><span class="text-[11px] text-slate-500">Todos veem seu primeiro nome e a inicial do sobrenome.</span>
+      <button class="${BOTAO}"><i data-lucide="send" class="w-4 h-4"></i> Comentar</button></div>
+    </form>` : `<button onclick="modoLogin = 'entrar'; telaLogin()" class="${BOTAO2}"><i data-lucide="log-in" class="w-4 h-4"></i> Entre para comentar</button>`}
+    ${lista.length ? `<ul class="space-y-2">${lista.map(item).join('')}</ul>` : '<p class="text-xs text-slate-500">Ninguém comentou esta questão ainda.</p>'}
+  </section>`;
+  const campo = document.getElementById('novo-comentario');
+  if (campo) campo.oninput = () => { rascunhos[qid] = campo.value; };
+  icones();
+}
+async function enviarComentario(ev) {
+  ev.preventDefault();
+  const qid = questoesFiltradas()[estado.qIdx].id, dono = donoDaSessao();
+  const botao = ev.target.querySelector('button'); botao.disabled = true;
+  try {
+    const d = await chamarComentarios(`/questoes/${encodeURIComponent(qid)}/comentarios`, 'POST', { texto: ev.target.querySelector('textarea').value });
+    delete rascunhos[qid];
+    comentariosDaQuestao[qid] = { dono, lista: d.comentarios };
+    if (naTela(qid)) desenharComentarios(qid);
+  } catch (e) { alert(e.message); botao.disabled = false; }
+}
+async function apagarComentario(id) {
+  if (!confirm('Apagar seu comentário?')) return;
+  const qid = questoesFiltradas()[estado.qIdx].id;
+  try { await chamarComentarios('/comentarios/' + id, 'DELETE'); } catch (e) { alert(e.message); return; }
+  const g = comentariosDaQuestao[qid]; if (g) g.lista = g.lista.filter(c => c.id !== id);
+  if (naTela(qid)) desenharComentarios(qid);
+}
+async function denunciarComentario(id) {
+  if (!confirm('Denunciar este comentário para a administração?')) return;
+  const qid = questoesFiltradas()[estado.qIdx].id;
+  try { await chamarComentarios(`/comentarios/${id}/denunciar`, 'POST'); } catch (e) { alert(e.message); return; }
+  const g = comentariosDaQuestao[qid], c = g && g.lista.find(x => x.id === id); if (c) c.denunciado = true;
+  if (naTela(qid)) desenharComentarios(qid);
 }
 // ---------- REPORTAR ERRO NA QUESTÃO ----------
 const MOTIVOS_REPORTE = [['gabarito', 'Gabarito errado'], ['enunciado', 'Erro no enunciado ou nas alternativas'], ['explicacao', 'Explicação errada ou faltando'], ['desatualizada', 'Questão desatualizada (lei mudou)'], ['outro', 'Outro problema']];
@@ -275,7 +368,7 @@ function caixaReporte(q) {
   }
   return `<form onsubmit="enviarReporte(event)" class="p-4 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/60 dark:bg-rose-950/30 space-y-3 text-sm">
     <strong class="block text-rose-800 dark:text-rose-300">Qual é o problema desta questão?</strong>
-    <div class="space-y-1.5">${MOTIVOS_REPORTE.map(([v, t], i) => `<label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="motivo" value="${v}" ${i === 0 ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+    <div class="space-y-1.5">${MOTIVOS_REPORTE.filter(([v]) => v !== 'explicacao' || q.comentario).map(([v, t], i) => `<label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="motivo" value="${v}" ${i === 0 ? 'checked' : ''}> ${t}</label>`).join('')}</div>
     <textarea name="detalhe" maxlength="1000" rows="3" placeholder="Explique em poucas palavras (opcional). Ex.: a resposta certa é a letra B, conforme o art. 7º da CF." class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"></textarea>
     <div class="flex justify-end gap-2">
       <button type="button" onclick="estado.reportando = null; abrir('questoes')" class="${BOTAO2}">Cancelar</button>
@@ -418,7 +511,7 @@ function avaliarCard(nivel) {
 function salvarComoCard() {
   const q = questoesFiltradas()[estado.qIdx];
   if (!q.correta) { alert('Responda a questão primeiro para salvá-la como flashcard com a resposta.'); return; }
-  const card = { materia: q.materia, frente: q.enunciado, verso: `<strong>Letra ${q.correta}:</strong> ${md(q.alternativas[q.correta])}<br><br>${md(q.comentario)}` };
+  const card = { materia: q.materia, frente: q.enunciado, verso: `<strong>Letra ${q.correta}:</strong> ${md(q.alternativas[q.correta])}${q.comentario ? `<br><br>${md(q.comentario)}` : ''}` };
   const d = ler(); d.cardsCriados = d.cardsCriados || [];
   if (d.cardsCriados.some(c => chaveCard(c) === chaveCard(card))) { alert('Esta questão já está no seu baralho de flashcards.'); return; }
   d.cardsCriados.push(card); salvar(d);
@@ -646,7 +739,7 @@ function copiarRecurso() {
 const GUIAS = {
   planos: ['Compare o plano mensal e o anual.', 'O anual sai mais barato por mês.', 'A assinatura online chega em breve.'],
   inicio: ['Escolha a sua área (por exemplo, Saúde ou Policial).', 'A sala monta seu plano: matérias básicas + matérias da área.', 'Abra um módulo e comece pelo Caderno de Questões.'],
-  questoes: ['Escolha a matéria no filtro (ou deixe "Todas").', 'Marque uma alternativa e clique em Confirmar.', 'Errou? Use "Mostrar explicação" para entender e "Mostrar resposta" para ver a letra certa.', 'Use o ícone de risco para eliminar alternativas.', '"Salvar como flashcard" leva a questão para sua revisão.'],
+  questoes: ['Escolha a matéria no filtro (ou deixe "Todas").', 'Marque uma alternativa e clique em Confirmar.', 'Errou? Use "Mostrar resposta" para ver a letra certa.', 'Depois de responder, leia os comentários dos alunos e deixe o seu.', 'Use o ícone de risco para eliminar alternativas.', '"Salvar como flashcard" leva a questão para sua revisão.'],
   flashcards: ['Leia a frente e tente lembrar a resposta.', 'Clique no cartão para virar.', 'Avalie sua lembrança: o cartão volta amanhã, em 3 ou em 7 dias.'],
   redacao: ['Digite o tema e escreva seu texto.', 'Acompanhe palavras e linhas no contador.', 'Marque a autoavaliação antes de dar o texto por terminado.'],
   edital: ['Abra cada matéria e marque os tópicos que já estudou.', 'A barra mostra quanto do conteúdo você já cobriu.', 'Confira sempre o edital oficial do seu concurso.'],
@@ -734,7 +827,7 @@ async function pegar(caminho) {
 // Gabaritos que o aluno já recebeu ao responder (a API só entrega depois da resposta).
 function aplicarGabaritos() {
   const g = ler().gabaritos || {};
-  QUESTOES.forEach(q => { if (g[q.id]) { q.correta = g[q.id].correta; q.comentario = g[q.id].comentario; } });
+  QUESTOES.forEach(q => { if (g[q.id]) { q.correta = g[q.id].correta; q.comentario = q.fonte === 'QAPI' ? '' : g[q.id].comentario || ''; } });   // aparelhos antigos ainda guardam o comentário da QAPI
 }
 // Respostas dadas sem o gabarito guardado neste aparelho: busca o gabarito uma vez.
 async function completarGabaritos() {
@@ -846,7 +939,7 @@ function iniciarConteudo() { if (conteudoIniciado) return; conteudoIniciado = tr
 function recarregarConteudo() { estadoConteudo = 'carregando'; telaConteudo(); carregarDaAPI(); carregarConteudo(); }
 
 // Planos e preços (editados na administração; estes são os valores de partida).
-let PLANOS = {"mensal": {"preco": 19.9}, "anual": {"preco": 179.9, "parcelas": 12}, "beneficios": ["Questões comentadas de todas as áreas", "Flashcards com revisão espaçada", "Edital verticalizado da sua área", "Diagnóstico de pontos fracos e desempenho por matéria", "Redação com autoavaliação pelos critérios das bancas", "Marcador de pegadinhas e modelo de recurso", "Seu progresso salvo na conta, em qualquer aparelho"]};
+let PLANOS = {"mensal": {"preco": 19.9}, "anual": {"preco": 179.9, "parcelas": 12}, "beneficios": ["Questões de todas as áreas, com comentários dos alunos", "Flashcards com revisão espaçada", "Edital verticalizado da sua área", "Diagnóstico de pontos fracos e desempenho por matéria", "Redação com autoavaliação pelos critérios das bancas", "Marcador de pegadinhas e modelo de recurso", "Seu progresso salvo na conta, em qualquer aparelho"]};
 
 // Textos editados na administração (módulos, guias, rodapé, critérios da redação e pegadinhas).
 async function carregarConteudo() {

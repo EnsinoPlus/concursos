@@ -112,6 +112,9 @@ def resumo(request: Request):
         (select count(*) from questoes where not revisada) as questoes_nao_revisadas,
         (select count(*) from flashcards) as flashcards,
         (select count(*) from reportes where status = 'aberto') as reportes_abertos,
+        (select count(*) from comentarios) as comentarios,
+        (select count(*) from comentarios c where c.status = 'visivel'
+           and exists (select 1 from comentarios_denuncias d where d.comentario = c.id)) as comentarios_denunciados,
         (select count(*) from progresso) as alunos_com_progresso,
         (select coalesce(sum((select count(*) from jsonb_object_keys(coalesce(dados->'respostas', '{}'::jsonb)))), 0)
            from progresso) as respostas_total""")[0]
