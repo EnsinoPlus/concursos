@@ -55,12 +55,12 @@ function telaLogin(msg, tipo) {
     <input id="login-email" type="email" required placeholder="E-mail" class="${campo}" autocomplete="email">
     ${so_email ? '' : `<input id="login-senha" type="password" required minlength="6" placeholder="${modoLogin === 'criar' ? 'Crie uma senha (mínimo 6 caracteres)' : 'Senha'}" class="${campo}" autocomplete="${modoLogin === 'criar' ? 'new-password' : 'current-password'}">`}
     <button id="login-botao" class="${BOTAO} w-full">${{ entrar: 'Entrar', criar: 'Criar conta', recuperar: 'Enviar link', reenviar: 'Reenviar link' }[modoLogin]}</button>
-    <div class="flex justify-between gap-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+    <div class="links-login flex justify-between gap-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
       ${modoLogin === 'entrar'
         ? `<button type="button" onclick="trocarModo('criar')">Criar conta</button><button type="button" onclick="trocarModo('recuperar')">Esqueci a senha</button>`
         : `<button type="button" onclick="trocarModo('entrar')">Voltar para entrar</button>`}
     </div>
-    ${loginObrigatorio === false ? `<button type="button" onclick="esconderLogin()" class="w-full text-xs font-semibold text-slate-500 hover:text-slate-700">Continuar sem conta</button>` : ''}`;
+    ${loginObrigatorio === false ? `<button type="button" onclick="esconderLogin()" class="toque w-full text-xs font-semibold text-slate-500 hover:text-slate-700">Continuar sem conta</button>` : ''}`;
   el.className = 'fixed inset-0 z-[100] bg-[#eaedf2] dark:bg-[#0b0f19] flex items-center justify-center p-4 overflow-y-auto';
   el.innerHTML = `<form onsubmit="enviarLogin(event)" class="${CARTAO} w-full max-w-sm space-y-4">
     <div class="flex items-center gap-2.5">

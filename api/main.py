@@ -17,6 +17,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 
 
@@ -38,6 +39,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
+
+# Envia páginas, scripts e questões compactados (cerca de 4 vezes menores): faz diferença no celular.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Limite simples por IP: impede baixar o banco inteiro (exigência dos termos da QAPI).
 LIMITE_POR_MINUTO = int(os.environ.get("LIMITE_POR_MINUTO", "60"))

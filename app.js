@@ -118,7 +118,7 @@ function escolherArea(id) {
 }
 function cabecalhoModulo(rotulo, titulo, sub) {
   return `<div class="pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
-    <button onclick="abrir('inicio')" class="text-[11px] font-bold text-slate-500 hover:text-indigo-600 inline-flex items-center gap-1 mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Voltar à sala de estudos</button>
+    <button onclick="abrir('inicio')" class="toque text-[11px] font-bold text-slate-500 hover:text-indigo-600 inline-flex items-center gap-1 sm:mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Voltar à sala de estudos</button>
     <span class="block text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">${rotulo}</span>
     <h2 class="text-xl font-bold text-slate-900 dark:text-white mt-0.5">${titulo}</h2>
     ${sub ? `<p class="text-xs text-slate-600 dark:text-slate-400 mt-1">${sub}</p>` : ''}
@@ -205,7 +205,7 @@ function renderQuestoes() {
       ${mats.map(m => `<option value="${m}" ${estado.filtroMateria === m ? 'selected' : ''}>${MATERIAS[m].nome} (${nCarregadas(m)} de ${totalDaMateria(m)})</option>`).join('')}
     </select></label>
     ${faltam || estado.carregandoQuestoes ? `<p class="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">${estado.carregandoQuestoes ? 'Carregando questões...' : `Carregadas ${cargaAtual} de ${totalAtual}. A cada visita a sala sorteia um conjunto novo.`}
-      ${faltam && !estado.carregandoQuestoes ? `<button onclick="carregarMaisQuestoes()" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Carregar mais ${Math.min(LOTE_QUESTOES, totalAtual - cargaAtual)}</button>` : ''}</p>` : ''}</div>`;
+      ${faltam && !estado.carregandoQuestoes ? `<button onclick="carregarMaisQuestoes()" class="toque font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Carregar mais ${Math.min(LOTE_QUESTOES, totalAtual - cargaAtual)}</button>` : ''}</p>` : ''}</div>`;
   if (!lista.length) {
     document.getElementById('painel').innerHTML = `<div class="${CARTAO}">${cabecalhoModulo('Prática ativa', 'Caderno de Questões')}${filtro}<p class="text-sm text-slate-600 dark:text-slate-400 mt-4">${estado.carregandoQuestoes ? 'Carregando as questões da sua área...' : 'Ainda não há questões cadastradas para esta matéria.'}</p></div>`;
     return;
@@ -221,8 +221,8 @@ function renderQuestoes() {
     } else if (estado.escolhida === letra) cls = 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 ring-1 ring-indigo-400';
     const riscada = estado.riscadas.has(letra) ? 'riscada' : '';
     return `<div class="flex items-stretch gap-2">
-      <button ${resp ? 'disabled' : `onclick="marcar('${letra}')"`} class="flex-1 text-left p-3 rounded-xl border ${cls} text-sm flex gap-3 transition-colors">
-        <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400">${letra})</span><span class="${riscada}">${md(texto)}</span>
+      <button ${resp ? 'disabled' : `onclick="marcar('${letra}')"`} class="flex-1 min-w-0 text-left p-3 rounded-xl border ${cls} text-sm flex gap-3 transition-colors">
+        <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400">${letra})</span><span class="min-w-0 ${riscada}">${md(texto)}</span>
       </button>
       ${resp ? '' : `<button onclick="riscar('${letra}')" title="Riscar alternativa" class="px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-500 hover:text-rose-600"><i data-lucide="strikethrough" class="w-4 h-4"></i></button>`}
     </div>`;
@@ -253,7 +253,7 @@ function renderQuestoes() {
     ${textoBase(q)}
     <p class="text-base leading-relaxed text-slate-900 dark:text-white">${md(q.enunciado)}</p>
     <div class="space-y-2">${alternativas}</div>
-    ${resp ? '' : `<button onclick="confirmar()" class="${BOTAO} w-full"><i data-lucide="check" class="w-4 h-4"></i> Confirmar resposta</button>`}
+    ${resp ? '' : `<button id="btn-confirmar" onclick="confirmar()" class="${BOTAO} w-full"><i data-lucide="check" class="w-4 h-4"></i> Confirmar resposta</button>`}
     ${retorno}
     ${resp ? '<div id="comentarios"></div>' : ''}
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -312,8 +312,8 @@ function desenharComentarios(qid) {
   const item = c => `<li class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
       <div class="flex items-center gap-2 text-xs text-slate-500">
         <strong class="text-slate-800 dark:text-slate-200">${esc(c.nome)}</strong><span>${new Date(c.criado_em).toLocaleDateString('pt-BR')}</span>
-        <span class="ml-auto">${c.meu ? `<button onclick="apagarComentario(${c.id})" class="font-semibold hover:text-rose-600">Apagar</button>`
-          : c.denunciado ? 'Denunciado' : logado ? `<button onclick="denunciarComentario(${c.id})" class="font-semibold hover:text-rose-600">Denunciar</button>` : ''}</span>
+        <span class="ml-auto">${c.meu ? `<button onclick="apagarComentario(${c.id})" class="toque font-semibold hover:text-rose-600">Apagar</button>`
+          : c.denunciado ? 'Denunciado' : logado ? `<button onclick="denunciarComentario(${c.id})" class="toque font-semibold hover:text-rose-600">Denunciar</button>` : ''}</span>
       </div>
       <p class="text-sm text-slate-700 dark:text-slate-300 break-words">${esc(c.texto).replace(/\n/g, '<br>')}</p>
     </li>`;
@@ -364,7 +364,7 @@ function caixaReporte(q) {
   if (estado.reportando !== q.id) {
     return `<div class="text-center">${enviados[q.id]
       ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1.5"><i data-lucide="flag" class="w-3.5 h-3.5"></i> Você reportou um problema nesta questão. Obrigado!</span>`
-      : `<button onclick="abrirReporte()" class="text-xs font-semibold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1.5"><i data-lucide="flag" class="w-3.5 h-3.5"></i> Reportar erro nesta questão</button>`}</div>`;
+      : `<button onclick="abrirReporte()" class="toque text-xs font-semibold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1.5"><i data-lucide="flag" class="w-3.5 h-3.5"></i> Reportar erro nesta questão</button>`}</div>`;
   }
   return `<form onsubmit="enviarReporte(event)" class="p-4 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/60 dark:bg-rose-950/30 space-y-3 text-sm">
     <strong class="block text-rose-800 dark:text-rose-300">Qual é o problema desta questão?</strong>
@@ -421,28 +421,39 @@ function navegar(passo) {
   rolarParaQuestao();
 }
 function irParaQuestao(i) { estado.qIdx = i; estado.escolhida = null; estado.riscadas = new Set(); abrir('questoes'); rolarParaQuestao(); }
+const conferindo = new Set();   // questões com a resposta a caminho
 async function confirmar() {
   if (!estado.escolhida) { alert('Selecione uma alternativa antes de confirmar.'); return; }
   const q = questoesFiltradas()[estado.qIdx];
+  const escolha = estado.escolhida;   // o aluno pode mudar de questão enquanto a resposta não chega
+  if (conferindo.has(q.id)) return;
   if (usandoAPI && !q.correta) {
+    conferindo.add(q.id);
+    const botao = document.getElementById('btn-confirmar'), antes = botao ? botao.innerHTML : '';
+    if (botao) { botao.disabled = true; botao.classList.add('opacity-70'); botao.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Conferindo...'; icones(); }
     try {
       const r = await fetch(`${API}/questoes/${encodeURIComponent(q.id)}/responder`, {
-        method: 'POST', headers: cabecalhos(true), body: JSON.stringify({ resposta: estado.escolhida })
+        method: 'POST', headers: cabecalhos(true), body: JSON.stringify({ resposta: escolha })
       });
       if (!r.ok) throw new Error(r.status);
       const g = await r.json();
       q.correta = g.correta; q.comentario = g.comentario || '';
       const dg = ler(); dg.gabaritos = dg.gabaritos || {}; dg.gabaritos[q.id] = { correta: q.correta, comentario: q.comentario }; salvar(dg);
-    } catch (e) { alert('Não foi possível corrigir agora. Verifique sua conexão e tente de novo.'); return; }
+    } catch (e) {
+      if (botao) { botao.disabled = false; botao.classList.remove('opacity-70'); botao.innerHTML = antes; }
+      alert('Não foi possível corrigir agora. Verifique sua conexão e tente de novo.'); return;
+    } finally { conferindo.delete(q.id); }
   }
   const d = ler();
   d.respostas = d.respostas || {};
   if (!d.respostas[q.id]) {
-    d.respostas[q.id] = { escolha: estado.escolhida, acertou: estado.escolhida === q.correta, data: hoje(), materia: q.materia };
+    d.respostas[q.id] = { escolha, acertou: escolha === q.correta, data: hoje(), materia: q.materia };
     d.dias = d.dias || [];
     if (!d.dias.includes(hoje())) d.dias.push(hoje());
     salvar(d);
   }
+  const atual = estado.modulo === 'questoes' && questoesFiltradas()[estado.qIdx];
+  if (!atual || atual.id !== q.id) return;   // já está em outra questão: não mexe na tela dela
   estado.escolhida = null;
   abrir('questoes');
 }

@@ -1,3 +1,16 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Links e palavras muito compridas quebram de linha em vez de alargar a página. */
+#painel, #lateral, #conteudo { overflow-wrap: break-word; }
+
+@media (max-width: 639px) {
+  /* Letra menor que 16px faz o iPhone dar zoom sozinho ao tocar no campo. */
+  input:not([type=checkbox]):not([type=radio]), textarea, select { font-size: 16px !important; }
+  select { max-width: 100%; }
+  /* Botões só de texto: área de toque maior no celular. */
+  .toque, .links-login button { min-height: 40px; }
+  /* O cabeçalho tem duas linhas no celular: ao rolar até um bloco, ele não pode ficar escondido atrás. */
+  #painel, #bloco-areas, #bloco-modulos { scroll-margin-top: 112px !important; }
+}
