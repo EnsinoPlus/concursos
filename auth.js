@@ -70,6 +70,7 @@ function telaLogin(msg, tipo) {
     <div>
       <h1 class="text-lg font-extrabold">${titulo}</h1>
       <p class="text-xs text-slate-600 dark:text-slate-400">${subtitulo}</p>
+      ${modoLogin === 'entrar' || modoLogin === 'criar' ? '<p class="text-xs text-slate-600 dark:text-slate-400 mt-2">Foco em concursos trabalhistas: TRT, TST, MPT e Auditoria-Fiscal do Trabalho. Também há outras áreas.</p>' : ''}
     </div>
     ${aviso}
     ${corpo}

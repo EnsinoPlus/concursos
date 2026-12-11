@@ -1,7 +1,7 @@
 {
   "name": "Ensino Plus Concursos",
   "short_name": "EP Concursos",
-  "description": "Sala de estudos para concursos públicos de todas as áreas: questões, flashcards, edital e redação.",
+  "description": "Sala de estudos para concursos trabalhistas e outras áreas: questões, flashcards, edital e redação.",
   "lang": "pt-BR",
   "start_url": "/",
   "display": "standalone",
