@@ -50,12 +50,11 @@ function renderPlanos() {
     if (id === 'mensal' && ass && ass.renova && ass.status === 'ativa') return `<button disabled class="${BOTAO} w-full opacity-50 cursor-not-allowed">Renova sozinho</button>`;
     return `<button onclick="comecarCompra('${id}')" class="${BOTAO} w-full">${atual ? (atual === id ? 'Renovar' : 'Mudar para este') : 'Assinar'}</button>`;
   };
-  const cartao = (id, titulo, preco, linhas, destaque) => `<div class="${CARTAO} space-y-4 relative ${destaque ? 'ring-2 ring-indigo-500' : ''}">
+  const cartao = (id, titulo, preco, linhas, destaque) => `<div class="${CARTAO} flex flex-col justify-between gap-5 relative ${destaque ? 'ring-2 ring-indigo-500' : ''}">
     ${destaque ? `<span class="absolute -top-3 left-5 px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold uppercase tracking-wider">Melhor valor${economia ? ` • economize ${economia}%` : ''}</span>` : ''}
     <div><h3 class="font-bold text-sm uppercase tracking-wider text-slate-600 dark:text-slate-400">${titulo}${atual === id ? ' <span class="text-emerald-600 normal-case tracking-normal">• seu plano</span>' : ''}</h3>
       <p class="mt-1"><strong class="text-3xl font-extrabold">${brl(preco)}</strong><span class="text-sm text-slate-500"> ${id === 'mensal' ? 'por mês' : 'por ano'}</span></p>
-      ${linhas.map(l => `<p class="text-xs text-slate-600 dark:text-slate-400">${l}</p>`).join('')}</div>
-    <ul class="space-y-2">${itens}</ul>
+      ${linhas.map(l => `<p class="text-sm text-slate-600 dark:text-slate-400 mt-1">${l}</p>`).join('')}</div>
     ${botao(id)}
   </div>`;
 
@@ -64,9 +63,10 @@ function renderPlanos() {
       ${situacaoDoPlano(atual, validade, ass)}
     </div>
     <div class="grid sm:grid-cols-2 gap-6 pt-2">
-      ${cartao('mensal', 'Mensal', m, ['Renova todo mês no Pix automático ou no cartão. Cancele quando quiser.'], false)}
-      ${cartao('anual', 'Anual', a, [par > 1 ? `ou até ${par}x de ${brl(a / par)} no cartão` : 'pagamento à vista', `equivale a ${brl(a / 12)} por mês`], true)}
+      ${cartao('mensal', 'Mensal', m, ['Sem compromisso: cancele quando quiser.', 'Pix automático, Pix de um mês ou cartão.'], false)}
+      ${cartao('anual', 'Anual', a, [m * 12 > a ? `<strong class="text-emerald-700 dark:text-emerald-400">Você economiza ${brl(m * 12 - a)} por ano.</strong>` : `Equivale a ${brl(a / 12)} por mês.`, par > 1 ? `Pix à vista ou até ${par}x de ${brl(a / par)} no cartão.` : 'Pagamento à vista.'], true)}
     </div>
+    ${itens ? `<div class="${CARTAO} space-y-4"><h3 class="font-bold">Os dois planos incluem</h3><ul class="grid sm:grid-cols-2 gap-x-6 gap-y-2.5">${itens}</ul></div>` : ''}
     <p class="text-[11px] text-slate-500">${cobrancaAtiva ? 'Pagamento processado pelo Asaas. Você pode cancelar a renovação quando quiser e desistir da compra em até 7 dias, com devolução do valor.' : 'Em breve: Tutor com IA e resumos em áudio.'}</p>
   </div>`;
 }
