@@ -433,7 +433,7 @@ async function mudarComentario(id, status) {
 async function abaAssinaturas() {
   const r = await api('/admin/assinaturas');
   const dia = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
-  const FORMA = { pix: 'Pix', cartao: 'Cartão' };
+  const FORMA = { pix: 'Pix', pix_auto: 'Pix automático', cartao: 'Cartão' };
   const SITUACAO = { pendente: 'aguardando pagamento', ativa: 'ativa', cancelada: 'não renova mais', reembolsada: 'devolvida' };
   const situacao = !r.configurado ? 'Pagamento desligado: falta cadastrar a chave do Asaas no servidor.'
     : !r.cobranca_ativa ? 'A chave do Asaas está cadastrada, mas a cobrança está desligada em Textos da página > Acesso.'
@@ -445,7 +445,7 @@ async function abaAssinaturas() {
         <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-xs font-semibold">${esc(SITUACAO[x.status] || x.status)}</span>
         <span class="ml-auto text-xs text-slate-500">${data(x.criada_em)}</span></div>
       <p class="text-xs text-slate-600 dark:text-slate-400">${x.plano === 'anual' ? 'Anual' : 'Mensal'} • ${FORMA[x.forma] || esc(x.forma)}${x.parcelas > 1 ? ` em ${x.parcelas}x` : ''} • R$ ${x.valor.toFixed(2).replace('.', ',')} • acesso até ${dia(x.plano_validade)} • código no Asaas: <span class="font-mono">${esc(x.asaas_pagamento || '—')}</span></p>
-      ${x.reembolso_pedido_em && x.status !== 'reembolsada' ? `<p class="text-xs font-bold text-rose-600">Pediu o dinheiro de volta em ${data(x.reembolso_pedido_em)}. Faça o estorno no painel do Asaas; o acesso termina sozinho depois.</p>` : ''}
+      ${x.reembolso_pedido_em && x.status !== 'reembolsada' ? `<p class="text-xs font-bold text-rose-600">Pediu o dinheiro de volta em ${data(x.reembolso_pedido_em)}. ${String(x.asaas_pagamento || '').startsWith('pay_') ? 'Faça o estorno no painel do Asaas; o acesso termina sozinho depois.' : 'No Asaas, ache o Pix pelo nome, dia e valor e faça o estorno. Depois mude o plano para gratuito na aba Alunos.'}</p>` : ''}
       ${x.renova && x.status === 'ativa' ? `<button onclick="cancelarAssinatura(${x.id})" class="${BOTAO2}">Cancelar renovação</button>` : ''}
     </div>`).join('') || '<p class="text-sm text-slate-500">Nenhuma assinatura ainda.</p>'}</div>
   </div>`);

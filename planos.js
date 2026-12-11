@@ -1,5 +1,5 @@
 // =====================================================================
-// PLANOS — valores, assinatura (Pix ou cartão, pelo Asaas) e cancelamento.
+// PLANOS — valores, assinatura (Pix automático, Pix ou cartão, pelo Asaas) e cancelamento.
 // Os valores vêm da administração (aba Textos da página). Enquanto a cobrança estiver desligada lá,
 // o botão fica desativado. O cartão é digitado na página do Asaas: nunca passa por aqui.
 // =====================================================================
@@ -64,7 +64,7 @@ function renderPlanos() {
       ${situacaoDoPlano(atual, validade, ass)}
     </div>
     <div class="grid sm:grid-cols-2 gap-6 pt-2">
-      ${cartao('mensal', 'Mensal', m, ['No cartão, renova todo mês. No Pix, você paga um mês por vez.'], false)}
+      ${cartao('mensal', 'Mensal', m, ['Renova todo mês no Pix automático ou no cartão. Cancele quando quiser.'], false)}
       ${cartao('anual', 'Anual', a, [par > 1 ? `ou até ${par}x de ${brl(a / par)} no cartão` : 'pagamento à vista', `equivale a ${brl(a / 12)} por mês`], true)}
     </div>
     <p class="text-[11px] text-slate-500">${cobrancaAtiva ? 'Pagamento processado pelo Asaas. Você pode cancelar a renovação quando quiser e desistir da compra em até 7 dias, com devolução do valor.' : 'Em breve: Tutor com IA e resumos em áudio.'}</p>
@@ -79,6 +79,7 @@ function situacaoDoPlano(atual, validade, ass) {
     const renova = ass && ass.renova && ass.status === 'ativa';
     return `<div class="space-y-3">
       ${p(`Seu plano: <strong>${NOME_PLANO[atual]}</strong>${validade ? (renova ? `. Próxima renovação em <strong>${validade}</strong>` : `, com acesso até <strong>${validade}</strong>`) : ''}.`)}
+      ${ass && ass.forma === 'pix_auto' && !ass.renova && !ass.reembolso_pedido_em ? p('A renovação automática está desligada. Para continuar depois dessa data, assine de novo.') : ''}
       ${ass && ass.reembolso_pedido_em ? p('Recebemos seu pedido de desistência. A equipe vai devolver o valor pago.') : ''}
       <div class="flex flex-wrap gap-2">
         ${renova ? `<button onclick="cancelarRenovacao()" class="${BOTAO2}">Cancelar renovação</button>` : ''}
@@ -103,7 +104,7 @@ async function desistirDaCompra() {
 }
 
 // ---------- assinar ----------
-function comecarCompra(plano) { compra = { plano, forma: 'pix', parcelas: 1, cpf: '', erro: '', enviando: false, pedido: null }; abrir('planos'); window.scrollTo({ top: 0 }); }
+function comecarCompra(plano) { compra = { plano, forma: plano === 'mensal' ? 'pix_auto' : 'pix', parcelas: 1, cpf: '', erro: '', enviando: false, pedido: null }; abrir('planos'); window.scrollTo({ top: 0 }); }
 function desistirDeAssinar() { compra = null; clearTimeout(relogioPagamento); abrir('planos'); }
 function mudarCompra(campo, valor) {
   const cpf = document.getElementById('compra-cpf'); if (cpf) compra.cpf = cpf.value;
@@ -118,21 +119,23 @@ function telaCompra() {
     <span class="flex items-center gap-2 font-bold text-sm"><i data-lucide="${icone}" class="w-4 h-4 text-indigo-600"></i>${titulo}</span><span class="block text-xs text-slate-600 dark:text-slate-400 mt-1">${texto}</span></button>`;
   const campo = 'w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm mt-1';
   return `<form onsubmit="enviarCompra(event)" class="${CARTAO} max-w-lg mx-auto space-y-4">${topo}
-    <div class="grid sm:grid-cols-2 gap-3">
-      ${opcao('pix', 'Pix', c.plano === 'mensal' ? 'Paga 1 mês, sem renovação.' : 'Paga 1 ano à vista.', 'qr-code')}
+    <div class="grid ${c.plano === 'mensal' ? '' : 'sm:grid-cols-2'} gap-3">
+      ${c.plano === 'mensal' ? opcao('pix_auto', 'Pix automático', 'Você autoriza uma vez no aplicativo do banco e renova todo mês, até cancelar.', 'refresh-cw') : ''}
+      ${c.plano === 'mensal' ? '' : opcao('pix', 'Pix', 'Paga 1 ano à vista.', 'qr-code')}
       ${opcao('cartao', 'Cartão de crédito', c.plano === 'mensal' ? 'Renova todo mês até você cancelar.' : `Em até ${max}x.`, 'credit-card')}
+      ${c.plano === 'mensal' ? opcao('pix', 'Pix de um mês só', 'Paga 1 mês, sem renovação.', 'qr-code') : ''}
     </div>
     ${c.plano === 'anual' && c.forma === 'cartao' && max > 1 ? `<label class="text-xs font-bold block">Parcelas<select onchange="mudarCompra('parcelas', Number(this.value))" class="${campo}">${Array.from({ length: max }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === c.parcelas ? 'selected' : ''}>${n}x de ${brl(preco / n)}</option>`).join('')}</select></label>` : ''}
     <label class="text-xs font-bold block">CPF de quem vai pagar<input id="compra-cpf" required inputmode="numeric" maxlength="18" placeholder="000.000.000-00" value="${esc(c.cpf)}" class="${campo}" autocomplete="off">
       <span class="font-normal text-[11px] text-slate-500">Usado só para gerar a cobrança. Não fica guardado no site.</span></label>
     ${c.erro ? `<p class="text-xs p-3 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">${esc(c.erro)}</p>` : ''}
-    <button ${c.enviando ? 'disabled' : ''} class="${BOTAO} w-full ${c.enviando ? 'opacity-70' : ''}">${c.enviando ? 'Gerando o pagamento...' : (c.forma === 'pix' ? 'Gerar Pix' : 'Ir para o cartão')}</button>
+    <button ${c.enviando ? 'disabled' : ''} class="${BOTAO} w-full ${c.enviando ? 'opacity-70' : ''}">${c.enviando ? 'Gerando o pagamento...' : (c.forma === 'cartao' ? 'Ir para o cartão' : 'Gerar Pix')}</button>
     <p class="text-[11px] text-slate-500">Você pode desistir em até 7 dias, com devolução do valor.</p>
   </form>`;
 }
 function telaPagamento(p) {
   const esperando = `<p class="text-sm font-semibold inline-flex items-center gap-2" aria-live="polite"><i data-lucide="loader" class="w-4 h-4 animate-spin text-indigo-600"></i> Esperando o pagamento. Esta tela muda sozinha.</p>`;
-  if (p.pix) return `<p class="text-sm">Abra o aplicativo do seu banco e pague com o código abaixo.</p>
+  if (p.pix) return `<p class="text-sm">${p.forma === 'pix_auto' ? `Abra o aplicativo do seu banco e pague com o código abaixo. O banco vai pedir para <strong>autorizar o Pix automático de ${brl(p.valor)} por mês</strong>: confirme, e as próximas mensalidades são pagas sozinhas até você cancelar.` : 'Abra o aplicativo do seu banco e pague com o código abaixo.'}</p>
     <img src="data:image/png;base64,${esc(p.pix.imagem)}" alt="QR Code do Pix" class="w-56 h-56 mx-auto rounded-xl border border-slate-200 bg-white p-2">
     <p class="text-[11px] font-mono break-all p-3 rounded-xl bg-slate-100 dark:bg-slate-800 select-all">${esc(p.pix.codigo)}</p>
     <button onclick="copiarPix()" class="${BOTAO} w-full"><i data-lucide="copy" class="w-4 h-4"></i> Copiar código Pix</button>${esperando}`;
@@ -168,14 +171,14 @@ async function conferirPagamento(c) {
   let a;
   try { a = await apiAssinatura('/' + c.pedido.id); } catch (e) { return; }
   if (compra !== c) return;
-  if (a.status === 'ativa') {
+  if (a.status === 'ativa' || a.status === 'cancelada') {
     compra = null; clearTimeout(relogioPagamento);
     const estavaSemAcesso = semAcesso();
     await carregarAssinatura();
     avisoPerfil('Pagamento confirmado. Bons estudos!');
     if (estavaSemAcesso) recarregarConteudo(); else if (estado.modulo === 'planos') abrir('planos');
   } else if (a.status !== 'pendente') {
-    c.pedido = null; c.erro = 'Este pagamento venceu. Gere outro para continuar.';
+    c.pedido = null; c.erro = a.forma === 'pix_auto' ? 'O Pix automático não foi autorizado pelo banco ou o código venceu. Tente de novo ou escolha outra forma de pagar.' : 'Este pagamento venceu. Gere outro para continuar.';
     if (estado.modulo === 'planos') abrir('planos');
   }
 }

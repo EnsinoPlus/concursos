@@ -2,6 +2,7 @@
 
 Formas de pagamento:
   mensal + cartao  cobrança recorrente: renova sozinha até o aluno cancelar
+  mensal + pix_auto  Pix Automático: o aluno autoriza uma vez no banco e renova sozinho até cancelar
   mensal + pix     paga 1 mês, sem renovação automática
   anual  + pix     paga 1 ano à vista
   anual  + cartao  paga 1 ano, em até N parcelas
@@ -10,6 +11,10 @@ O site não recebe nem guarda cartão (o aluno digita na página do Asaas) nem C
 Todo pagamento leva o código "concursos:{id}". A conta do Asaas é usada por outros sistemas, e o aviso (webhook) chega
 com as cobranças de todos: o que não tiver esse código é ignorado. Nenhum aviso é aceito no escuro: o pagamento é
 sempre relido no Asaas antes de liberar o plano.
+
+O Pix Automático foge à regra: o Asaas não deixa pôr o código nas cobranças dele. O 1º pagamento é comprovado pela
+autorização ATIVA (o pagamento em si pode até ser registrado em outro cadastro, se quem paga é outra pessoa), e os
+seguintes são reconhecidos pela assinatura que o Asaas cria junto com a autorização.
 
 Variáveis de ambiente:
   ASAAS_API_KEY        chave da API. O ambiente (teste ou real) é descoberto pelo começo da chave.
@@ -37,6 +42,7 @@ PREFIXO = "concursos:"
 FUSO = datetime.timezone(datetime.timedelta(hours=-3))  # Fortaleza/Brasília, sem horário de verão
 PAGO = {"RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"}
 DEVOLVIDO = {"REFUNDED", "CHARGEBACK_REQUESTED", "CHARGEBACK_DISPUTE", "AWAITING_CHARGEBACK_REVERSAL"}
+AUTORIZACAO_FIM = {"CANCELLED", "CANCELED", "REFUSED", "REJECTED", "EXPIRED"}
 NOMES = {"mensal": "Plano Mensal", "anual": "Plano Anual"}
 
 
@@ -53,6 +59,7 @@ def preparar_tabelas():
             asaas_pagamento text, asaas_parcelamento text, asaas_assinatura text, link text,
             criada_em timestamptz not null default now(), ativada_em timestamptz, cancelada_em timestamptz,
             reembolso_pedido_em timestamptz)""")
+        c.execute("alter table assinaturas add column if not exists asaas_autorizacao text")   # Pix Automático
         c.execute("create index if not exists assinaturas_aluno on assinaturas(aluno_id)")
         # Só um pagamento em aberto por aluno (protege contra clique duplo).
         c.execute("create unique index if not exists assinaturas_uma_pendente on assinaturas(aluno_id) where status = 'pendente'")
@@ -108,6 +115,8 @@ def asaas(metodo: str, caminho: str, corpo: dict | None = None) -> dict:
 
 def _apagar_no_asaas(a: dict) -> bool:
     """Cancela a cobrança (ou a recorrência) no Asaas. Verdadeiro se ela não existe mais por lá."""
+    if a["asaas_autorizacao"]:
+        return _apagar_autorizacao(a)
     if a["asaas_assinatura"]:
         alvo = "/subscriptions/" + a["asaas_assinatura"]
     elif a["asaas_parcelamento"]:
@@ -121,6 +130,26 @@ def _apagar_no_asaas(a: dict) -> bool:
         return True
     except ErroAsaas as e:
         return e.codigo == 404
+
+
+def _apagar_autorizacao(a: dict) -> bool:
+    """Encerra o Pix Automático. Cancelar a autorização NÃO apaga a assinatura ligada a ela: são dois pedidos."""
+    caminho = "/pix/automatic/authorizations/" + a["asaas_autorizacao"]
+    try:
+        aut = asaas("GET", caminho)
+        sub = aut.get("subscriptionId") or a["asaas_assinatura"]
+        if aut.get("status") not in AUTORIZACAO_FIM:
+            asaas("DELETE", caminho)
+    except ErroAsaas as e:
+        if e.codigo != 404:
+            return False
+        sub = a["asaas_assinatura"]
+    if sub:
+        try:
+            asaas("DELETE", "/subscriptions/" + sub)
+        except ErroAsaas as e:
+            return e.codigo == 404
+    return True
 
 
 # ---------- CPF/CNPJ e datas ----------
@@ -178,7 +207,7 @@ def aplicar_pagamento(aid: int, p: dict):
                 return
             de = ate = None
             # Recorrente: cada pagamento vale um mês. À vista ou parcelado: só o primeiro libera, e libera tudo.
-            if a["asaas_assinatura"] or not a["ativada_em"]:
+            if a["asaas_assinatura"] or a["asaas_autorizacao"] or not a["ativada_em"]:
                 al = c.execute("select plano, plano_validade from alunos where id = %s for update", (a["aluno_id"],)).fetchone()
                 if not al:
                     print("Aviso: pagamento de aluno que não existe mais, assinatura", aid)
@@ -213,7 +242,7 @@ def aplicar_pagamento(aid: int, p: dict):
                 c.execute("""update alunos set plano = case when %s then plano else 'gratuito' end, plano_validade = %s
                              where id = %s and plano in ('mensal', 'anual')""",
                           (resta, ult["liberou_de"] if resta else None, a["aluno_id"]))
-            encerrar = a if a["asaas_assinatura"] else None
+            encerrar = a if a["asaas_assinatura"] or a["asaas_autorizacao"] else None
         elif status == "OVERDUE" and a["status"] == "pendente":
             c.execute("update assinaturas set status = 'expirada', renova = false where id = %s", (aid,))
             encerrar = a   # nunca pagou: apaga no Asaas para não gerar cobrança todo mês
@@ -222,6 +251,50 @@ def aplicar_pagamento(aid: int, p: dict):
         _apagar_no_asaas(encerrar)
     for o in outras:
         encerrar_renovacao(o)
+
+
+def sincronizar_autorizacao(a: dict):
+    """Pix Automático: lê a autorização no Asaas e acerta a assinatura daqui. Pode ser chamada quantas vezes for preciso."""
+    aut = asaas("GET", "/pix/automatic/authorizations/" + a["asaas_autorizacao"])
+    sub, fim = aut.get("subscriptionId"), aut.get("status") in AUTORIZACAO_FIM
+    if sub and sub != a["asaas_assinatura"]:
+        consulta("update assinaturas set asaas_assinatura = %s where id = %s returning id", (sub, a["id"]))
+    # O Asaas só cria a assinatura depois do 1º pagamento: se ela existe, foi pago, mesmo que já tenham cancelado.
+    if (aut.get("status") == "ACTIVE" or sub) and not a["ativada_em"]:
+        aplicar_pagamento(a["id"], {"id": a["asaas_autorizacao"], "status": "RECEIVED", "value": a["valor"]})
+    if fim:   # recusada, vencida ou cancelada no aplicativo do banco
+        if sub and not _apagar_autorizacao(a):
+            raise ErroAsaas(0, "Não foi possível encerrar a renovação no Asaas.")
+        consulta("""update assinaturas set renova = false, cancelada_em = coalesce(cancelada_em, now()),
+                      status = case status when 'pendente' then 'expirada' when 'ativa' then 'cancelada' else status end
+                    where id = %s and (renova or status = 'pendente') returning id""", (a["id"],))
+    elif aut.get("status") == "ACTIVE" and not a["asaas_pagamento"]:
+        _achar_primeiro_pix(a)
+
+
+def _achar_primeiro_pix(a: dict):
+    """Guarda o código do 1º Pix, só para a equipe achar o pagamento se precisar devolver. Não libera nada."""
+    dono = consulta("select cliente from asaas_clientes where aluno_id = %s", (a["aluno_id"],))
+    if not dono:
+        return
+    try:
+        lista = asaas("GET", f"/payments?customer={dono[0]['cliente']}&billingType=PIX&limit=20").get("data") or []
+    except ErroAsaas:
+        return
+    desde = a["criada_em"].astimezone(FUSO).date().isoformat()
+    for p in lista:
+        if (p.get("status") in PAGO and not p.get("subscription") and not p.get("externalReference")
+                and float(p.get("value") or 0) == float(a["valor"]) and str(p.get("dateCreated") or "") >= desde):
+            consulta("""update assinaturas set asaas_pagamento = %s where id = %s and asaas_pagamento is null
+                        and not exists (select 1 from assinaturas where asaas_pagamento = %s) returning id""", (p["id"], a["id"], p["id"]))
+            return
+
+
+def _conferir_no_asaas(a: dict):
+    if a["asaas_autorizacao"]:
+        sincronizar_autorizacao(a)
+    elif a["asaas_pagamento"]:
+        aplicar_pagamento(a["id"], asaas("GET", "/payments/" + a["asaas_pagamento"]))
 
 
 def encerrar_renovacao(a: dict) -> bool:
@@ -258,6 +331,13 @@ def ver(request: Request):
     acesso = situacao_acesso(u)
     al = consulta("select plano, plano_validade from alunos where id = %s", (u["id"],))[0]
     a = _vigente(u["id"]) if al["plano"] in NOMES else None
+    if a and a["asaas_autorizacao"] and a["renova"] and not a["asaas_assinatura"] and time.time() - _conferidas.get(a["id"], 0) > 60:
+        _conferidas[a["id"]] = time.time()   # sem o código da assinatura, as renovações não seriam reconhecidas
+        try:
+            sincronizar_autorizacao(a)
+            a = _vigente(u["id"])
+        except ErroAsaas:
+            pass
     return {"acesso": acesso, "plano": al["plano"], "plano_validade": al["plano_validade"],
             "assinatura": _resumo(a) if a else None, "pagamento_ligado": configurado()}
 
@@ -271,9 +351,10 @@ class Pedido(BaseModel):
 
 def _cliente(u: dict, doc: str) -> str:
     """Cadastro do aluno no Asaas. É sempre um cadastro só do Concursos: os outros sistemas da conta reconhecem
-    pagamentos pelo cliente, e reaproveitar um cadastro deles misturaria as compras."""
+    pagamentos pelo cliente, e reaproveitar um cadastro deles misturaria as compras. Eles procuram o cliente pelo
+    e-mail, por isso o e-mail vai na observação e não no campo próprio."""
     nome = (consulta("select nome from alunos where id = %s", (u["id"],))[0]["nome"] or u["email"])[:100]
-    dados = {"name": nome, "cpfCnpj": doc, "email": u["email"], "notificationDisabled": True,
+    dados = {"name": nome, "cpfCnpj": doc, "observations": "Ensino Plus Concursos: " + u["email"], "notificationDisabled": True,
              "externalReference": "concursos-aluno:" + u["id"]}
     ja = consulta("select cliente from asaas_clientes where aluno_id = %s", (u["id"],))
     if ja:
@@ -289,9 +370,12 @@ def _cliente(u: dict, doc: str) -> str:
     return novo
 
 
-def _com_pix(a: dict) -> dict:
+def _com_pix(a: dict, aut: dict | None = None) -> dict:
     r = _resumo(a)
-    if a["forma"] == "pix":
+    if a["forma"] == "pix_auto":
+        aut = aut or asaas("GET", "/pix/automatic/authorizations/" + a["asaas_autorizacao"])
+        r["pix"] = {"codigo": aut["payload"], "imagem": aut["encodedImage"]}
+    elif a["forma"] == "pix":
         q = asaas("GET", f"/payments/{a['asaas_pagamento']}/pixQrCode")
         r["pix"] = {"codigo": q["payload"], "imagem": q["encodedImage"]}
     return r
@@ -302,7 +386,8 @@ def assinar(p: Pedido, request: Request):
     u = _aluno(request)
     if not regra_de_acesso()["cobranca_ativa"] or not configurado():
         raise HTTPException(503, "O pagamento online ainda não está ligado.")
-    if p.plano not in NOMES or p.forma not in ("pix", "cartao"):
+    # Anual no Pix Automático fica de fora: os bancos recusam a maioria dessas autorizações.
+    if p.plano not in NOMES or p.forma not in ("pix", "cartao", "pix_auto") or (p.forma == "pix_auto" and p.plano != "mensal"):
         raise HTTPException(400, "Plano ou forma de pagamento inválida")
     doc = documento(p.cpf)
     acesso = situacao_acesso(u)
@@ -316,20 +401,20 @@ def assinar(p: Pedido, request: Request):
     parcelas = p.parcelas if p.plano == "anual" and p.forma == "cartao" else 1
     if not 1 <= parcelas <= int(planos["anual"].get("parcelas", 12)):
         raise HTTPException(400, "Número de parcelas inválido")
-    renova = p.plano == "mensal" and p.forma == "cartao"
+    renova = p.plano == "mensal" and p.forma in ("cartao", "pix_auto")
     if p.plano == "mensal" and acesso["liberado"] and consulta(
             "select 1 from assinaturas where aluno_id = %s and status = 'ativa' and renova", (u["id"],)):
         raise HTTPException(409, "Seu plano mensal já renova sozinho. Não precisa pagar de novo.")
 
     for velha in consulta("select * from assinaturas where aluno_id = %s and status = 'pendente'", (u["id"],)):
-        if not velha["asaas_pagamento"]:
+        if not velha["asaas_pagamento"] and not velha["asaas_autorizacao"]:
             if _faz(velha["criada_em"]) < datetime.timedelta(seconds=60):
                 raise HTTPException(429, "Já estamos gerando seu pagamento. Aguarde alguns segundos.")
         else:
             # Pode ter sido pago agora mesmo, com o aviso ainda a caminho.
-            aplicar_pagamento(velha["id"], asaas("GET", "/payments/" + velha["asaas_pagamento"]))
+            _conferir_no_asaas(velha)
             agora = consulta("select * from assinaturas where id = %s", (velha["id"],))[0]
-            if agora["status"] == "ativa":
+            if agora["status"] in ("ativa", "cancelada"):
                 raise HTTPException(409, "Seu pagamento anterior acabou de ser confirmado. Atualize a página.")
             if agora["status"] != "pendente":
                 continue
@@ -350,6 +435,19 @@ def assinar(p: Pedido, request: Request):
     corpo = {"customer": cliente, "billingType": "PIX" if p.forma == "pix" else "CREDIT_CARD",
              "externalReference": f"{PREFIXO}{a['id']}", "description": f"Ensino Plus Concursos - {NOMES[p.plano]}"}
     try:
+        if p.forma == "pix_auto":
+            amanha = (hoje() + datetime.timedelta(days=1)).isoformat()
+            aut = asaas("POST", "/pix/automatic/authorizations", {
+                "customerId": cliente, "frequency": "MONTHLY", "contractId": f"concursos-{a['id']}-{int(time.time())}",
+                "startDate": amanha, "value": valor, "description": "Ensino Plus Concursos", "paymentCreationMode": "SUBSCRIPTION",
+                "retryPolicy": "ALLOW_THREE_IN_SEVEN_DAYS",
+                "immediateQrCode": {"value": valor, "originalValue": valor, "dueDate": amanha, "description": "Concursos - Plano Mensal",
+                                    "expirationSeconds": 86400}})
+            a["asaas_autorizacao"] = aut["id"]
+            if not aut.get("payload") or not aut.get("encodedImage"):
+                raise ErroAsaas(0, "O código Pix não foi gerado. Tente de novo.")
+            a = consulta("update assinaturas set asaas_autorizacao = %s where id = %s returning *", (aut["id"], a["id"]))[0]
+            return _com_pix(a, aut)
         if renova:
             s = asaas("POST", "/subscriptions", corpo | {"cycle": "MONTHLY", "value": valor, "nextDueDate": hoje().isoformat()})
             a["asaas_assinatura"] = s["id"]
@@ -383,9 +481,9 @@ def conferir(aid: int, request: Request):
     if not linha:
         raise HTTPException(404, "Assinatura não encontrada")
     a = linha[0]
-    if a["status"] == "pendente" and a["asaas_pagamento"] and time.time() - _conferidas.get(aid, 0) > 4:
+    if a["status"] == "pendente" and (a["asaas_pagamento"] or a["asaas_autorizacao"]) and time.time() - _conferidas.get(aid, 0) > 4:
         _conferidas[aid] = time.time()
-        aplicar_pagamento(aid, asaas("GET", "/payments/" + a["asaas_pagamento"]))
+        _conferir_no_asaas(a)
         a = consulta("select * from assinaturas where id = %s", (aid,))[0]
     return _resumo(a)
 
@@ -428,8 +526,18 @@ def aviso(corpo: dict, request: Request):
                       status = case when status = 'ativa' then 'cancelada' else status end
                     where asaas_assinatura = %s and renova returning id""", (str((corpo.get("subscription") or {}).get("id") or ""),))
         return {"ok": True}
+    if str(corpo.get("event") or "").startswith("PIX_AUTOMATIC_RECURRING_AUTHORIZATION_"):
+        a = consulta("select * from assinaturas where asaas_autorizacao = %s", (str((corpo.get("authorization") or {}).get("id") or ""),))
+        if not a:
+            return {"ok": True, "ignorado": True}
+        _ou_tente_depois(lambda: sincronizar_autorizacao(a[0]))
+        return {"ok": True}
     pg = corpo.get("payment") or {}
-    if not str(pg.get("externalReference") or "").startswith(PREFIXO) or not pg.get("id"):
+    if not pg.get("id"):
+        return {"ok": True, "ignorado": True}
+    if not pg.get("externalReference"):
+        return _aviso_pix_automatico(pg)
+    if not str(pg["externalReference"]).startswith(PREFIXO):
         return {"ok": True, "ignorado": True}   # cobrança de outro sistema da mesma conta
     try:
         real = asaas("GET", "/payments/" + urllib.parse.quote(str(pg["id"]), safe=""))
@@ -444,6 +552,47 @@ def aviso(corpo: dict, request: Request):
     return {"ok": True}
 
 
+def _ou_tente_depois(f):
+    """Se o Asaas não responder, devolve erro: ele reenvia o aviso mais tarde."""
+    try:
+        return f()
+    except ErroAsaas as e:
+        if e.codigo == 404:
+            return None
+        raise HTTPException(503, "Tente de novo")
+
+
+def _aviso_pix_automatico(pg: dict) -> dict:
+    """Pagamento sem código: só interessa se for de um Pix Automático daqui."""
+    pid, sub = str(pg["id"]), str(pg.get("subscription") or "")
+
+    def dona():
+        return consulta("""select * from assinaturas where asaas_autorizacao is not null
+                           and (asaas_pagamento = %s or asaas_assinatura = %s)""", (pid, sub or None))
+
+    achou = dona()
+    if not achou:
+        # Do cliente certo, mas ainda sem o vínculo gravado: 1º pagamento, ou assinatura recém-criada.
+        soltas = consulta("""select s.* from assinaturas s join asaas_clientes c on c.aluno_id = s.aluno_id
+                             where c.cliente = %s and s.asaas_autorizacao is not null
+                             and (s.asaas_assinatura is null or s.asaas_pagamento is null)
+                             and s.status in ('pendente', 'ativa')""", (str(pg.get("customer") or ""),))
+        for a in soltas:
+            _ou_tente_depois(lambda: sincronizar_autorizacao(a))
+        achou = dona() if soltas else []
+        if not achou:
+            return {"ok": True, "ignorado": True}
+    real = _ou_tente_depois(lambda: asaas("GET", "/payments/" + urllib.parse.quote(pid, safe="")))
+    if not real or real.get("deleted"):
+        return {"ok": True, "ignorado": True}
+    a = achou[0]
+    if real.get("subscription") and real["subscription"] == a["asaas_assinatura"]:
+        aplicar_pagamento(a["id"], real)                     # renovação (ou devolução dela)
+    elif real.get("status") in DEVOLVIDO and pid == a["asaas_pagamento"]:
+        aplicar_pagamento(a["id"], real)                     # devolução do 1º pagamento
+    return {"ok": True}                                      # 1º pagamento: já contou pela autorização
+
+
 # ---------- administração ----------
 @rota.get("/admin/assinaturas")
 def listar_admin(request: Request):
@@ -451,7 +600,7 @@ def listar_admin(request: Request):
 
     exigir_admin(request)
     linhas = consulta("""select s.id, s.plano, s.forma, s.parcelas, s.valor::float as valor, s.renova, s.status, s.criada_em,
-                                s.ativada_em, s.cancelada_em, s.reembolso_pedido_em, s.asaas_pagamento, a.nome, a.email, a.plano_validade,
+                                s.ativada_em, s.cancelada_em, s.reembolso_pedido_em, coalesce(s.asaas_pagamento, s.asaas_autorizacao) as asaas_pagamento, a.nome, a.email, a.plano_validade,
                                 (select count(*) from pagamentos p where p.assinatura = s.id)::int as pagamentos
                          from assinaturas s left join alunos a on a.id = s.aluno_id where s.status <> 'expirada'
                          order by (s.reembolso_pedido_em is not null and s.status <> 'reembolsada') desc, s.criada_em desc limit 300""")

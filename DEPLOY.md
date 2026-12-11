@@ -31,7 +31,7 @@ Este repositório é público: não coloque senhas, chaves nem endereços de inf
 - Resposta da QAPI e importação das questões, com a atribuição "Questões fornecidas por QAPI" visível na página.
 - Cobrança pelo Asaas (`api/assinaturas.py`), já pronta e desligada. Para ligar:
   1. variáveis `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` (uma senha inventada, a mesma do aviso);
-  2. no Asaas, criar um webhook para `https://DOMINIO/api/asaas/aviso` com os eventos de pagamento e de assinatura;
+  2. no Asaas, criar um webhook para `https://DOMINIO/api/asaas/aviso` com os eventos de pagamento, de assinatura e de autorização do Pix Automático (`PIX_AUTOMATIC_RECURRING_AUTHORIZATION_*`);
   3. se a conta do Asaas atende outros sistemas, eles precisam ignorar cobranças com código `concursos:`;
   4. administração > Textos da página > Acesso: marcar "Cobrar pelos planos" e ajustar o guia rápido de Planos.
 - O caderno carrega todas as questões de uma vez. Com milhares de questões, isso precisa virar carga aos poucos.
