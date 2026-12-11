@@ -1,0 +1,473 @@
+"""Assinaturas do Ensino Plus Concursos, cobradas pelo Asaas.
+
+Formas de pagamento:
+  mensal + cartao  cobrança recorrente: renova sozinha até o aluno cancelar
+  mensal + pix     paga 1 mês, sem renovação automática
+  anual  + pix     paga 1 ano à vista
+  anual  + cartao  paga 1 ano, em até N parcelas
+
+O site não recebe nem guarda cartão (o aluno digita na página do Asaas) nem CPF (vai direto para o Asaas).
+Todo pagamento leva o código "concursos:{id}". A conta do Asaas é usada por outros sistemas, e o aviso (webhook) chega
+com as cobranças de todos: o que não tiver esse código é ignorado. Nenhum aviso é aceito no escuro: o pagamento é
+sempre relido no Asaas antes de liberar o plano.
+
+Variáveis de ambiente:
+  ASAAS_API_KEY        chave da API. O ambiente (teste ou real) é descoberto pelo começo da chave.
+  ASAAS_WEBHOOK_TOKEN  senha que o Asaas manda em cada aviso (cabeçalho asaas-access-token)
+"""
+import datetime
+import hmac
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import psycopg
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from main import consulta, pool, regra_de_acesso, situacao_acesso, usuario_do_token
+from perfil import _aluno
+
+rota = APIRouter(prefix="/api")
+PREFIXO = "concursos:"
+FUSO = datetime.timezone(datetime.timedelta(hours=-3))  # Fortaleza/Brasília, sem horário de verão
+PAGO = {"RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"}
+DEVOLVIDO = {"REFUNDED", "CHARGEBACK_REQUESTED", "CHARGEBACK_DISPUTE", "AWAITING_CHARGEBACK_REVERSAL"}
+NOMES = {"mensal": "Plano Mensal", "anual": "Plano Anual"}
+
+
+def preparar_tabelas():
+    with pool.connection() as c:
+        c.execute("""create table if not exists asaas_clientes(
+            aluno_id uuid primary key, cliente text not null, criado_em timestamptz not null default now())""")
+        # status: pendente (aguardando pagar) | ativa | cancelada (não renova, vale até o fim do período) |
+        #         expirada (não pagou) | reembolsada
+        c.execute("""create table if not exists assinaturas(
+            id bigint generated always as identity primary key, aluno_id uuid not null, plano text not null,
+            forma text not null, parcelas integer not null default 1, valor numeric(10,2) not null,
+            renova boolean not null default false, status text not null default 'pendente',
+            asaas_pagamento text, asaas_parcelamento text, asaas_assinatura text, link text,
+            criada_em timestamptz not null default now(), ativada_em timestamptz, cancelada_em timestamptz,
+            reembolso_pedido_em timestamptz)""")
+        c.execute("create index if not exists assinaturas_aluno on assinaturas(aluno_id)")
+        # Só um pagamento em aberto por aluno (protege contra clique duplo).
+        c.execute("create unique index if not exists assinaturas_uma_pendente on assinaturas(aluno_id) where status = 'pendente'")
+        c.execute("""create table if not exists pagamentos(
+            asaas_pagamento text primary key, assinatura bigint not null, valor numeric(10,2), status text not null,
+            liberou_de date, liberou_ate date, criado_em timestamptz not null default now())""")
+        c.execute("create index if not exists pagamentos_assinatura on pagamentos(assinatura)")
+
+
+# ---------- conversa com o Asaas ----------
+def configurado() -> bool:
+    return bool(os.environ.get("ASAAS_API_KEY", "").strip() and os.environ.get("ASAAS_WEBHOOK_TOKEN", "").strip())
+
+
+def _base(chave: str) -> str:
+    if chave.startswith("$aact_prod_"):
+        return "https://api.asaas.com/v3"
+    if chave.startswith("$aact_hmlg_"):
+        return "https://api-sandbox.asaas.com/v3"
+    raise HTTPException(503, "A chave do Asaas não foi reconhecida.")
+
+
+class ErroAsaas(HTTPException):
+    """Erro devolvido pelo Asaas. `codigo` é o status HTTP original (0 = sem resposta)."""
+
+    def __init__(self, codigo: int, texto: str):
+        super().__init__(400 if codigo in (400, 404) else 502, texto)
+        self.codigo = codigo
+
+
+def asaas(metodo: str, caminho: str, corpo: dict | None = None) -> dict:
+    chave = os.environ.get("ASAAS_API_KEY", "").strip()
+    if not chave:
+        raise HTTPException(503, "O pagamento online ainda não está ligado.")
+    req = urllib.request.Request(
+        _base(chave) + caminho, method=metodo, data=json.dumps(corpo).encode() if corpo is not None else None,
+        headers={"access_token": chave, "Content-Type": "application/json", "User-Agent": "concursos"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            texto = "; ".join(x.get("description", "") for x in json.load(e).get("errors", []))
+        except Exception:
+            texto = ""
+        print(f"Asaas {metodo} {caminho.split('?')[0]}: {e.code} {texto}")
+        if e.code in (400, 404) and texto:
+            raise ErroAsaas(e.code, texto)
+        raise ErroAsaas(e.code, "O sistema de pagamento não respondeu bem agora. Tente de novo em instantes.")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        raise ErroAsaas(0, "Não foi possível falar com o sistema de pagamento agora. Tente de novo em instantes.")
+
+
+def _apagar_no_asaas(a: dict) -> bool:
+    """Cancela a cobrança (ou a recorrência) no Asaas. Verdadeiro se ela não existe mais por lá."""
+    if a["asaas_assinatura"]:
+        alvo = "/subscriptions/" + a["asaas_assinatura"]
+    elif a["asaas_parcelamento"]:
+        alvo = "/installments/" + a["asaas_parcelamento"]
+    elif a["asaas_pagamento"]:
+        alvo = "/payments/" + a["asaas_pagamento"]
+    else:
+        return True
+    try:
+        asaas("DELETE", alvo)
+        return True
+    except ErroAsaas as e:
+        return e.codigo == 404
+
+
+# ---------- CPF/CNPJ e datas ----------
+def documento(v: str) -> str:
+    """Confere CPF ou CNPJ e devolve só os números."""
+    d = re.sub(r"\D", "", v or "")
+
+    def digito(base, pesos):
+        r = sum(int(x) * p for x, p in zip(base, pesos)) % 11
+        return "0" if r < 2 else str(11 - r)
+
+    if len(d) == 11 and len(set(d)) > 1:
+        d1 = digito(d[:9], range(10, 1, -1))
+        if d[9:] == d1 + digito(d[:9] + d1, range(11, 1, -1)):
+            return d
+    if len(d) == 14 and len(set(d)) > 1:
+        p = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+        d1 = digito(d[:12], p)
+        if d[12:] == d1 + digito(d[:12] + d1, [6] + p):
+            return d
+    raise HTTPException(400, "CPF inválido. Confira os números.")
+
+
+def hoje() -> datetime.date:
+    return datetime.datetime.now(FUSO).date()
+
+
+def _faz(quando: datetime.datetime) -> datetime.timedelta:
+    return datetime.datetime.now(datetime.timezone.utc) - quando
+
+
+def somar_meses(d: datetime.date, meses: int) -> datetime.date:
+    """31/01 + 1 mês = 28/02 (nunca pula de mês)."""
+    total = d.month - 1 + meses
+    ano, mes = d.year + total // 12, total % 12 + 1
+    proximo = datetime.date(ano + (mes == 12), mes % 12 + 1, 1)
+    return datetime.date(ano, mes, min(d.day, (proximo - datetime.timedelta(days=1)).day))
+
+
+# ---------- liberar ou retirar o plano ----------
+def aplicar_pagamento(aid: int, p: dict):
+    """`p` é o pagamento RELIDO no Asaas. Pode ser chamado várias vezes para o mesmo pagamento: só conta uma."""
+    status = p.get("status") or ""
+    encerrar, outras = None, []
+    with pool.connection() as c:
+        a = c.execute("select * from assinaturas where id = %s for update", (aid,)).fetchone()
+        if not a:
+            return
+        ja = c.execute("select * from pagamentos where asaas_pagamento = %s", (p["id"],)).fetchone()
+        if status in PAGO:
+            if ja and ja["liberou_ate"]:
+                c.execute("update pagamentos set status = %s where asaas_pagamento = %s", (status, p["id"]))
+                return
+            if a["status"] == "reembolsada":
+                return
+            de = ate = None
+            # Recorrente: cada pagamento vale um mês. À vista ou parcelado: só o primeiro libera, e libera tudo.
+            if a["asaas_assinatura"] or not a["ativada_em"]:
+                al = c.execute("select plano, plano_validade from alunos where id = %s for update", (a["aluno_id"],)).fetchone()
+                if not al:
+                    print("Aviso: pagamento de aluno que não existe mais, assinatura", aid)
+                    return
+                de = hoje()
+                if al["plano"] in ("mensal", "anual") and al["plano_validade"] and al["plano_validade"] > de:
+                    de = al["plano_validade"]   # ainda tem dias pagos: soma em vez de perder
+                ate = somar_meses(de, 1 if a["plano"] == "mensal" else 12)
+                if al["plano"] != "bloqueado":
+                    c.execute("update alunos set plano = %s, plano_validade = %s, origem = 'asaas' where id = %s",
+                              (a["plano"], ate, a["aluno_id"]))
+            c.execute("update assinaturas set status = %s, ativada_em = coalesce(ativada_em, now()) where id = %s",
+                      ("cancelada" if a["status"] == "cancelada" else "ativa", aid))
+            c.execute("""insert into pagamentos(asaas_pagamento, assinatura, valor, status, liberou_de, liberou_ate)
+                         values(%s,%s,%s,%s,%s,%s) on conflict(asaas_pagamento) do update set status = excluded.status,
+                           liberou_de = excluded.liberou_de, liberou_ate = excluded.liberou_ate""",
+                      (p["id"], aid, p.get("value"), status, de, ate))
+            if not a["ativada_em"]:   # comprou outro plano: a renovação do antigo não pode continuar cobrando
+                outras = c.execute("""select * from assinaturas where aluno_id = %s and id <> %s and renova
+                                      and status in ('ativa', 'pendente')""", (a["aluno_id"], aid)).fetchall()
+        elif status in DEVOLVIDO:
+            if a["status"] == "reembolsada" or not a["ativada_em"]:
+                return
+            c.execute("""update assinaturas set status = 'reembolsada', renova = false,
+                         cancelada_em = coalesce(cancelada_em, now()) where id = %s""", (aid,))
+            c.execute("update pagamentos set status = %s where asaas_pagamento = %s", (status, p["id"]))
+            # Volta a validade para onde estava antes do último período que esta assinatura liberou.
+            ult = c.execute("""select liberou_de from pagamentos where assinatura = %s and liberou_de is not null
+                               order by liberou_de desc limit 1""", (aid,)).fetchone()
+            if ult:
+                resta = ult["liberou_de"] > hoje()
+                c.execute("""update alunos set plano = case when %s then plano else 'gratuito' end, plano_validade = %s
+                             where id = %s and plano in ('mensal', 'anual')""",
+                          (resta, ult["liberou_de"] if resta else None, a["aluno_id"]))
+            encerrar = a if a["asaas_assinatura"] else None
+        elif status == "OVERDUE" and a["status"] == "pendente":
+            c.execute("update assinaturas set status = 'expirada', renova = false where id = %s", (aid,))
+            encerrar = a   # nunca pagou: apaga no Asaas para não gerar cobrança todo mês
+    # Fora da transação: o Asaas pode demorar, e o banco não fica preso esperando.
+    if encerrar:
+        _apagar_no_asaas(encerrar)
+    for o in outras:
+        encerrar_renovacao(o)
+
+
+def encerrar_renovacao(a: dict) -> bool:
+    """Para de renovar. O aluno continua usando até o fim do período pago."""
+    if not _apagar_no_asaas(a):
+        return False
+    consulta("""update assinaturas set renova = false, cancelada_em = now(),
+                  status = case when status = 'ativa' then 'cancelada' else 'expirada' end where id = %s returning id""", (a["id"],))
+    return True
+
+
+def _expirar(aid: int):
+    consulta("update assinaturas set status = 'expirada', renova = false where id = %s and status = 'pendente' returning id", (aid,))
+
+
+# ---------- rotas do aluno ----------
+def _resumo(a: dict) -> dict:
+    r = {k: a[k] for k in ("id", "plano", "forma", "parcelas", "renova", "status", "link", "ativada_em", "reembolso_pedido_em")}
+    r["valor"] = float(a["valor"])
+    r["pode_desistir"] = bool(a["ativada_em"] and a["status"] in ("ativa", "cancelada") and not a["reembolso_pedido_em"]
+                              and _faz(a["ativada_em"]) < datetime.timedelta(days=7))
+    return r
+
+
+def _vigente(aluno_id: str) -> dict | None:
+    linha = consulta("""select * from assinaturas where aluno_id = %s and status in ('ativa', 'cancelada')
+                        order by ativada_em desc nulls last limit 1""", (aluno_id,))
+    return linha[0] if linha else None
+
+
+@rota.get("/assinatura")
+def ver(request: Request):
+    u = _aluno(request)
+    acesso = situacao_acesso(u)
+    al = consulta("select plano, plano_validade from alunos where id = %s", (u["id"],))[0]
+    a = _vigente(u["id"]) if al["plano"] in NOMES else None
+    return {"acesso": acesso, "plano": al["plano"], "plano_validade": al["plano_validade"],
+            "assinatura": _resumo(a) if a else None, "pagamento_ligado": configurado()}
+
+
+class Pedido(BaseModel):
+    plano: str
+    forma: str
+    parcelas: int = 1
+    cpf: str = Field(max_length=30)
+
+
+def _cliente(u: dict, doc: str) -> str:
+    """Cadastro do aluno no Asaas. É sempre um cadastro só do Concursos: os outros sistemas da conta reconhecem
+    pagamentos pelo cliente, e reaproveitar um cadastro deles misturaria as compras."""
+    nome = (consulta("select nome from alunos where id = %s", (u["id"],))[0]["nome"] or u["email"])[:100]
+    dados = {"name": nome, "cpfCnpj": doc, "email": u["email"], "notificationDisabled": True,
+             "externalReference": "concursos-aluno:" + u["id"]}
+    ja = consulta("select cliente from asaas_clientes where aluno_id = %s", (u["id"],))
+    if ja:
+        try:
+            asaas("PUT", "/customers/" + ja[0]["cliente"], dados)
+            return ja[0]["cliente"]
+        except ErroAsaas as e:
+            if e.codigo != 404:
+                raise
+    novo = asaas("POST", "/customers", dados)["id"]
+    consulta("""insert into asaas_clientes(aluno_id, cliente) values(%s,%s)
+                on conflict(aluno_id) do update set cliente = excluded.cliente returning cliente""", (u["id"], novo))
+    return novo
+
+
+def _com_pix(a: dict) -> dict:
+    r = _resumo(a)
+    if a["forma"] == "pix":
+        q = asaas("GET", f"/payments/{a['asaas_pagamento']}/pixQrCode")
+        r["pix"] = {"codigo": q["payload"], "imagem": q["encodedImage"]}
+    return r
+
+
+@rota.post("/assinatura")
+def assinar(p: Pedido, request: Request):
+    u = _aluno(request)
+    if not regra_de_acesso()["cobranca_ativa"] or not configurado():
+        raise HTTPException(503, "O pagamento online ainda não está ligado.")
+    if p.plano not in NOMES or p.forma not in ("pix", "cartao"):
+        raise HTTPException(400, "Plano ou forma de pagamento inválida")
+    doc = documento(p.cpf)
+    acesso = situacao_acesso(u)
+    if acesso["motivo"] == "bloqueado":
+        raise HTTPException(403, "Sua conta está bloqueada. Fale com a equipe Ensino Plus.")
+    planos = consulta("select valor from conteudo where chave = 'planos'")
+    if not planos:
+        raise HTTPException(503, "Os preços não estão cadastrados.")
+    planos = planos[0]["valor"]
+    valor = float(planos[p.plano]["preco"])
+    parcelas = p.parcelas if p.plano == "anual" and p.forma == "cartao" else 1
+    if not 1 <= parcelas <= int(planos["anual"].get("parcelas", 12)):
+        raise HTTPException(400, "Número de parcelas inválido")
+    renova = p.plano == "mensal" and p.forma == "cartao"
+    if p.plano == "mensal" and acesso["liberado"] and consulta(
+            "select 1 from assinaturas where aluno_id = %s and status = 'ativa' and renova", (u["id"],)):
+        raise HTTPException(409, "Seu plano mensal já renova sozinho. Não precisa pagar de novo.")
+
+    for velha in consulta("select * from assinaturas where aluno_id = %s and status = 'pendente'", (u["id"],)):
+        if not velha["asaas_pagamento"]:
+            if _faz(velha["criada_em"]) < datetime.timedelta(seconds=60):
+                raise HTTPException(429, "Já estamos gerando seu pagamento. Aguarde alguns segundos.")
+        else:
+            # Pode ter sido pago agora mesmo, com o aviso ainda a caminho.
+            aplicar_pagamento(velha["id"], asaas("GET", "/payments/" + velha["asaas_pagamento"]))
+            agora = consulta("select * from assinaturas where id = %s", (velha["id"],))[0]
+            if agora["status"] == "ativa":
+                raise HTTPException(409, "Seu pagamento anterior acabou de ser confirmado. Atualize a página.")
+            if agora["status"] != "pendente":
+                continue
+            igual = (velha["plano"], velha["forma"], velha["parcelas"], float(velha["valor"])) == (p.plano, p.forma, parcelas, valor)
+            if igual and _faz(velha["criada_em"]) < datetime.timedelta(hours=12):
+                return _com_pix(velha)
+        # Outro pagamento em aberto: apaga, para ninguém pagar duas vezes.
+        if not _apagar_no_asaas(velha):
+            raise HTTPException(502, "Não foi possível cancelar o pagamento anterior. Tente de novo em instantes.")
+        _expirar(velha["id"])
+
+    cliente = _cliente(u, doc)
+    try:
+        a = consulta("""insert into assinaturas(aluno_id, plano, forma, parcelas, valor, renova) values(%s,%s,%s,%s,%s,%s)
+                        returning *""", (u["id"], p.plano, p.forma, parcelas, valor, renova))[0]
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(429, "Já estamos gerando seu pagamento. Aguarde alguns segundos.")
+    corpo = {"customer": cliente, "billingType": "PIX" if p.forma == "pix" else "CREDIT_CARD",
+             "externalReference": f"{PREFIXO}{a['id']}", "description": f"Ensino Plus Concursos - {NOMES[p.plano]}"}
+    try:
+        if renova:
+            s = asaas("POST", "/subscriptions", corpo | {"cycle": "MONTHLY", "value": valor, "nextDueDate": hoje().isoformat()})
+            a["asaas_assinatura"] = s["id"]
+            pagos = asaas("GET", f"/subscriptions/{s['id']}/payments").get("data") or []
+            if not pagos:
+                raise ErroAsaas(0, "O link de pagamento não foi gerado. Tente de novo.")
+            pg = pagos[0]
+        else:
+            preco = {"installmentCount": parcelas, "totalValue": valor} if parcelas > 1 else {"value": valor}
+            pg = asaas("POST", "/payments", corpo | preco | {"dueDate": (hoje() + datetime.timedelta(days=1)).isoformat()})
+            a["asaas_parcelamento"] = pg.get("installment")
+        a["asaas_pagamento"] = pg["id"]
+        a = consulta("""update assinaturas set asaas_pagamento = %s, asaas_parcelamento = %s, asaas_assinatura = %s, link = %s
+                        where id = %s returning *""",
+                     (pg["id"], a["asaas_parcelamento"], a["asaas_assinatura"], pg.get("invoiceUrl"), a["id"]))[0]
+        return _com_pix(a)
+    except HTTPException:
+        if _apagar_no_asaas(a):
+            _expirar(a["id"])
+        raise
+
+
+_conferidas: dict[int, float] = {}
+
+
+@rota.get("/assinatura/{aid}")
+def conferir(aid: int, request: Request):
+    """A página pergunta de tempos em tempos se o pagamento caiu (funciona mesmo se o aviso do Asaas atrasar)."""
+    u = usuario_do_token(request)
+    linha = consulta("select * from assinaturas where id = %s and aluno_id = %s", (aid, u["id"]))
+    if not linha:
+        raise HTTPException(404, "Assinatura não encontrada")
+    a = linha[0]
+    if a["status"] == "pendente" and a["asaas_pagamento"] and time.time() - _conferidas.get(aid, 0) > 4:
+        _conferidas[aid] = time.time()
+        aplicar_pagamento(aid, asaas("GET", "/payments/" + a["asaas_pagamento"]))
+        a = consulta("select * from assinaturas where id = %s", (aid,))[0]
+    return _resumo(a)
+
+
+@rota.post("/assinatura/cancelar")
+def cancelar(request: Request):
+    """Para a renovação automática. O acesso continua até o fim do período já pago."""
+    u = usuario_do_token(request)
+    linhas = consulta("select * from assinaturas where aluno_id = %s and status = 'ativa' and renova", (u["id"],))
+    if not linhas:
+        raise HTTPException(404, "Não há renovação automática para cancelar")
+    for a in linhas:
+        if not encerrar_renovacao(a):
+            raise HTTPException(502, "Não foi possível cancelar agora. Tente de novo em instantes.")
+    return ver(request)
+
+
+@rota.post("/assinatura/desistir")
+def desistir(request: Request):
+    """Arrependimento em até 7 dias: registra o pedido e para a renovação. A devolução é feita pela equipe no Asaas."""
+    u = usuario_do_token(request)
+    a = _vigente(u["id"])
+    if not a or not _resumo(a)["pode_desistir"]:
+        raise HTTPException(400, "O prazo de 7 dias já passou ou o pedido já foi feito")
+    if a["renova"] and not encerrar_renovacao(a):
+        raise HTTPException(502, "Não foi possível registrar agora. Tente de novo em instantes.")
+    consulta("update assinaturas set reembolso_pedido_em = now() where id = %s returning id", (a["id"],))
+    return ver(request)
+
+
+# ---------- aviso do Asaas (webhook) ----------
+@rota.post("/asaas/aviso")
+def aviso(corpo: dict, request: Request):
+    esperado = os.environ.get("ASAAS_WEBHOOK_TOKEN", "").strip()
+    recebido = request.headers.get("asaas-access-token", "")
+    if not esperado or not hmac.compare_digest(recebido.encode(), esperado.encode()):
+        raise HTTPException(401, "Não autorizado")
+    if str(corpo.get("event") or "") in ("SUBSCRIPTION_DELETED", "SUBSCRIPTION_INACTIVATED"):
+        consulta("""update assinaturas set renova = false, cancelada_em = coalesce(cancelada_em, now()),
+                      status = case when status = 'ativa' then 'cancelada' else status end
+                    where asaas_assinatura = %s and renova returning id""", (str((corpo.get("subscription") or {}).get("id") or ""),))
+        return {"ok": True}
+    pg = corpo.get("payment") or {}
+    if not str(pg.get("externalReference") or "").startswith(PREFIXO) or not pg.get("id"):
+        return {"ok": True, "ignorado": True}   # cobrança de outro sistema da mesma conta
+    try:
+        real = asaas("GET", "/payments/" + urllib.parse.quote(str(pg["id"]), safe=""))
+    except ErroAsaas as e:
+        if e.codigo == 404:
+            return {"ok": True, "ignorado": True}
+        raise HTTPException(503, "Tente de novo")   # o Asaas reenvia o aviso mais tarde
+    ref = str(real.get("externalReference") or "")
+    if real.get("deleted") or not re.fullmatch(re.escape(PREFIXO) + r"\d{1,15}", ref):
+        return {"ok": True, "ignorado": True}
+    aplicar_pagamento(int(ref[len(PREFIXO):]), real)
+    return {"ok": True}
+
+
+# ---------- administração ----------
+@rota.get("/admin/assinaturas")
+def listar_admin(request: Request):
+    from admin import exigir_admin
+
+    exigir_admin(request)
+    linhas = consulta("""select s.id, s.plano, s.forma, s.parcelas, s.valor::float as valor, s.renova, s.status, s.criada_em,
+                                s.ativada_em, s.cancelada_em, s.reembolso_pedido_em, s.asaas_pagamento, a.nome, a.email, a.plano_validade,
+                                (select count(*) from pagamentos p where p.assinatura = s.id)::int as pagamentos
+                         from assinaturas s left join alunos a on a.id = s.aluno_id where s.status <> 'expirada'
+                         order by (s.reembolso_pedido_em is not null and s.status <> 'reembolsada') desc, s.criada_em desc limit 300""")
+    return {"assinaturas": linhas, "configurado": configurado(), "cobranca_ativa": regra_de_acesso()["cobranca_ativa"],
+            "teste": os.environ.get("ASAAS_API_KEY", "").strip().startswith("$aact_hmlg_")}
+
+
+@rota.post("/admin/assinaturas/{aid}/cancelar")
+def cancelar_admin(aid: int, request: Request):
+    from admin import exigir_admin, registrar
+
+    adm = exigir_admin(request)
+    linha = consulta("select * from assinaturas where id = %s and renova and status in ('ativa', 'pendente')", (aid,))
+    if not linha:
+        raise HTTPException(404, "Esta assinatura não tem renovação para cancelar")
+    if not encerrar_renovacao(linha[0]):
+        raise HTTPException(502, "O Asaas não respondeu. Tente de novo em instantes.")
+    registrar(adm, "cancelar_assinatura", str(aid), {"plano": linha[0]["plano"]})
+    return {"ok": True}

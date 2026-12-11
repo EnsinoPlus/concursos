@@ -525,6 +525,8 @@ def apagar_aluno(aid: str, request: Request):
         raise HTTPException(404, "Aluno não encontrado")
     if consulta("select 1 from admins where id = %s", (aid,)):
         raise HTTPException(400, "Este aluno é administrador. Remova o acesso de administrador antes.")
+    if consulta("select 1 from assinaturas where aluno_id = %s and renova and status in ('ativa', 'pendente')", (aid,)):
+        raise HTTPException(400, "Este aluno tem cobrança automática ligada. Cancele a renovação na aba Assinaturas antes.")
     consulta("delete from alunos where id = %s returning id", (aid,))
     registrar(adm, "apagar_aluno", antes[0]["email"], _limpo(antes[0]))
     return {"ok": True}

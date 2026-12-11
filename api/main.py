@@ -50,6 +50,8 @@ _acessos: dict[str, deque] = defaultdict(deque)
 
 @app.middleware("http")
 async def limitar(request: Request, call_next):
+    if request.url.path == "/api/asaas/aviso":   # avisos de pagamento chegam em rajada e têm senha própria
+        return await call_next(request)
     ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
     agora = time.time()
     fila = _acessos[ip]
@@ -67,26 +69,65 @@ def consulta(sql: str, params=()):
         return c.execute(sql, params).fetchall()
 
 
-# Interruptor de acesso (administração > Textos da página > Acesso): exigir login para estudar?
-# Sem a chave no banco, o padrão é exigir (mais seguro). Guardado por 10 segundos.
-_cache_acesso = [0.0, True]
+# Regra de acesso (administração > Textos da página > Acesso), guardada por 10 segundos:
+#   login_obrigatorio  exige conta para estudar. Sem a chave no banco, o padrão é exigir (mais seguro).
+#   cobranca_ativa     conta nova usa tudo por `teste_dias`; depois, só com plano pago. Exige login também.
+_cache_acesso = [0.0, {}]
 
 
-def login_obrigatorio() -> bool:
+def regra_de_acesso() -> dict:
     agora = time.time()
     if agora - _cache_acesso[0] > 10:
         try:
             linha = consulta("select valor from conteudo where chave = 'acesso'")
-            _cache_acesso[1] = (linha[0]["valor"].get("login_obrigatorio", True) is not False) if linha else True
+            v = linha[0]["valor"] if linha else {}
+            cobrar = v.get("cobranca_ativa") is True
+            _cache_acesso[1] = {"cobranca_ativa": cobrar, "teste_dias": int(v.get("teste_dias", 2)),
+                                "cobranca_desde": v.get("cobranca_desde"),
+                                "login_obrigatorio": cobrar or v.get("login_obrigatorio", True) is not False}
         except Exception:
-            _cache_acesso[1] = True
+            if not _cache_acesso[1]:   # banco fora do ar logo na partida; depois disso vale a última regra lida
+                return {"cobranca_ativa": False, "teste_dias": 2, "cobranca_desde": None, "login_obrigatorio": True}
         _cache_acesso[0] = agora
     return _cache_acesso[1]
 
 
-def exigir_login_se_ativo(request: Request):
-    if login_obrigatorio():
-        usuario_do_token(request)
+def situacao_acesso(u: dict) -> dict:
+    """O aluno pode estudar? motivo: livre (cobrança desligada) | admin | plano | teste | encerrado | bloqueado."""
+    regra = regra_de_acesso()
+    if not regra["cobranca_ativa"]:
+        return {"liberado": True, "motivo": "livre", "teste_ate": None}
+    expirar_planos(u["id"])
+    principal = os.environ.get("ADMIN_PRINCIPAL", "").strip().lower()
+    if (principal and (u.get("email") or "").lower() == principal) or consulta("select 1 from admins where id = %s", (u["id"],)):
+        return {"liberado": True, "motivo": "admin", "teste_ate": None}
+    # O teste conta do primeiro acesso, ou do dia em que a cobrança foi ligada, para quem já tinha conta antes.
+    linha = consulta("""select plano, greatest(primeiro_acesso, %s::timestamptz) + %s * interval '1 day' as teste_ate
+                        from alunos where id = %s""", (regra["cobranca_desde"], regra["teste_dias"], u["id"]))
+    if not linha:
+        return {"liberado": True, "motivo": "teste", "teste_ate": None}   # a conta ainda está sendo registrada
+    a = linha[0]
+    if a["plano"] == "bloqueado":
+        return {"liberado": False, "motivo": "bloqueado", "teste_ate": None}
+    if a["plano"] in ("mensal", "anual"):
+        return {"liberado": True, "motivo": "plano", "teste_ate": None}
+    ativo = a["teste_ate"].timestamp() > time.time()
+    return {"liberado": ativo, "motivo": "teste" if ativo else "encerrado", "teste_ate": a["teste_ate"]}
+
+
+def exigir_acesso(request: Request):
+    """Usada em tudo que é conteúdo de estudo."""
+    regra = regra_de_acesso()
+    if not regra["login_obrigatorio"]:
+        return
+    u = usuario_do_token(request)
+    if not regra["cobranca_ativa"]:
+        return
+    s = situacao_acesso(u)
+    if s["motivo"] == "bloqueado":
+        raise HTTPException(403, "Sua conta está bloqueada. Fale com a equipe Ensino Plus.")
+    if not s["liberado"]:
+        raise HTTPException(402, "Seu teste grátis terminou. Assine um plano para continuar estudando.")
 
 
 @app.get("/api/saude")
@@ -126,7 +167,7 @@ def questoes(
     para a mesma `semente` e que alterna entre as matérias (1ª de cada matéria, 2ª de cada, ...). Assim a página
     carrega a área em lotes e nunca depende de mandar a lista das já recebidas na URL (o modo antigo não funciona
     com milhares de questões, pois `excluir` aceita só 500 códigos)."""
-    exigir_login_se_ativo(request)
+    exigir_acesso(request)
     em_lotes = pagina is not None or inicio is not None
     if not em_lotes:
         limite = min(limite, 20)
@@ -174,7 +215,7 @@ class Resposta(BaseModel):
 
 @app.post("/api/questoes/{qid}/responder")
 def responder(qid: str, corpo: Resposta, request: Request):
-    exigir_login_se_ativo(request)
+    exigir_acesso(request)
     linhas = consulta("select correta, comentario, alternativas, fonte from questoes where id = %s", (qid,))
     if not linhas:
         raise HTTPException(404, "Questão não encontrada")
@@ -216,10 +257,16 @@ def usuario_do_token(request: Request) -> dict:
             "user_metadata": {"full_name": s["nome"]}}
 
 
-def expirar_planos():
+TOLERANCIA_DIAS = 3  # assinatura que renova sozinha: dias extras enquanto o cartão é cobrado de novo
+
+
+def expirar_planos(aid: str | None = None):
     """Plano mensal/anual vencido volta para gratuito (a validade vale até o fim do dia informado)."""
-    consulta("""update alunos set plano = 'gratuito' where plano in ('mensal', 'anual') and plano_validade is not null
-                and plano_validade < (now() at time zone 'America/Fortaleza')::date returning id""")
+    consulta("""update alunos a set plano = 'gratuito' where a.plano in ('mensal', 'anual') and a.plano_validade is not null
+                and (%s::uuid is null or a.id = %s::uuid)
+                and a.plano_validade + case when exists (select 1 from assinaturas s where s.aluno_id = a.id and s.renova
+                      and s.status = 'ativa') then %s else 0 end < (now() at time zone 'America/Fortaleza')::date
+                returning a.id""", (aid, aid, TOLERANCIA_DIAS))
 
 
 def aplicar_pre_cadastro(aid, email):
@@ -253,12 +300,13 @@ def aluno_entrar(request: Request):
     # Convite de administrador pendente para este e-mail: vira admin agora.
     if consulta("delete from admin_convites where email = lower(%s) returning email", (u.get("email") or "",)):
         consulta("insert into admins(id) values(%s) on conflict do nothing returning id", (u["id"],))
+    linha["acesso"] = situacao_acesso(u)
     return linha
 
 
 @app.get("/api/flashcards")
 def flashcards(request: Request, materia: str | None = None, area: str | None = None):
-    exigir_login_se_ativo(request)
+    exigir_acesso(request)
     filtros, params = [], []
     if materia:
         filtros.append("f.materia = %s")
@@ -272,6 +320,15 @@ def flashcards(request: Request, materia: str | None = None, area: str | None = 
         params,
     )
 
+
+# Assinaturas e cobrança pelo Asaas (assinaturas.py). As tabelas são criadas na partida.
+from assinaturas import rota as _rota_assinaturas, preparar_tabelas as _preparar_assinaturas  # noqa: E402
+
+app.include_router(_rota_assinaturas)
+try:
+    _preparar_assinaturas()
+except Exception as _e:
+    print("Aviso: tabelas de assinaturas não preparadas agora:", _e)
 
 # Área administrativa (admin.py)
 from admin import rota as _rota_admin  # noqa: E402

@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from main import consulta, exigir_login_se_ativo, pool, usuario_do_token
+from main import consulta, exigir_acesso, pool, usuario_do_token
 
 rota = APIRouter(prefix="/api")
 
@@ -81,7 +81,7 @@ def _listar(qid: str, aluno: str | None) -> dict:
 
 @rota.get("/questoes/{qid}/comentarios")
 def listar(qid: str, request: Request):
-    exigir_login_se_ativo(request)
+    exigir_acesso(request)
     return _listar(qid, _aluno_opcional(request))
 
 
@@ -92,6 +92,7 @@ class NovoComentario(BaseModel):
 @rota.post("/questoes/{qid}/comentarios")
 def comentar(qid: str, corpo: NovoComentario, request: Request):
     u = usuario_do_token(request)
+    exigir_acesso(request)
     texto = corpo.texto.replace("\x00", "").strip()
     if len(texto) < 3:
         raise HTTPException(400, "Escreva seu comentário")

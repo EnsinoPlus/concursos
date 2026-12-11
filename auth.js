@@ -40,7 +40,7 @@ function telaLogin(msg, tipo) {
     reenviar: 'Enviaremos de novo o link para confirmar seu e-mail.',
     nova: 'Escolha uma nova senha para sua conta.',
     confirmando: 'Só um instante...'
-  }[modoLogin] || 'Entre ou crie sua conta para estudar.';
+  }[modoLogin] || (cobrancaAtiva && diasDeTeste ? `Crie sua conta e use tudo grátis por ${diasDeTeste} ${diasDeTeste === 1 ? 'dia' : 'dias'}, sem cartão.` : 'Entre ou crie sua conta para estudar.');
   const aviso = msg ? `<p class="text-xs p-3 rounded-xl ${tipo === 'ok' ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300'}">${esc(msg)}</p>` : '';
   const campo = 'w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm';
   const so_email = modoLogin === 'recuperar' || modoLogin === 'reenviar';
@@ -140,6 +140,8 @@ function definirSessao(sessao) {
   try { if (tokenAtual) localStorage.setItem(CHAVE_SESSAO, tokenAtual); else localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
   if (!usuario) {
     perfil = null; aluno = null; alunoRegistrado = false; conteudoIniciado = false; estadoConteudo = 'carregando';
+    definirAcesso(null);
+    if (typeof zerarAssinatura === 'function') zerarAssinatura();
     if (typeof pararSincronizacao === 'function') pararSincronizacao();
   } else {
     if (modoLogin !== 'nova') modoLogin = 'entrar';
@@ -183,6 +185,8 @@ async function registrarAluno(token) {
     if (r.status === 401) { definirSessao(null); return; }
     if (!r.ok) throw new Error(r.status);
     aluno = await r.json();
+    definirAcesso(aluno.acesso || null);
+    if (semAcesso()) abrir(estado.modulo === 'inicio' ? 'planos' : estado.modulo);
     if (typeof sincronizarProgresso === 'function') sincronizarProgresso();
     // Administradores veem o atalho para a área administrativa.
     const adm = await fetch(API + '/admin/eu', { headers: { Authorization: 'Bearer ' + token } });

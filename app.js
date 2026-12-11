@@ -79,9 +79,37 @@ const MODULOS = [
   { id: 'podcast', nome: 'Resumos em Áudio', icone: 'headphones', grupo: 'breve', desc: 'Resumos narrados para ouvir no trânsito ou na academia.' }
 ];
 
+// ---------- TESTE GRÁTIS E PLANO ----------
+// Quem decide é o servidor (api/main.py, situacao_acesso). Aqui só mostramos o resultado.
+let cobrancaAtiva = false, diasDeTeste = 2;
+let acesso = null;   // { liberado, motivo, teste_ate }; null = sem conta ou ainda não sabemos
+function semAcesso() { return !!(acesso && !acesso.liberado); }
+function definirAcesso(a) { acesso = a; mostrarFaixaAcesso(); }
+// O servidor respondeu que o acesso acabou (o teste pode terminar com a página aberta).
+function acessoEncerrado() {
+  if (!semAcesso()) definirAcesso({ liberado: false, motivo: 'encerrado', teste_ate: null });
+  abrir('planos');
+}
+function tempoRestante(ate) {
+  const min = Math.max(0, Math.floor((new Date(ate) - Date.now()) / 60000)), h = Math.floor(min / 60), d = Math.floor(h / 24);
+  const n = (v, um, varios) => `${v} ${v === 1 ? um : varios}`;
+  if (d >= 1) return `falta${d === 1 && !(h % 24) ? '' : 'm'} ${n(d, 'dia', 'dias')}${h % 24 ? ' e ' + n(h % 24, 'hora', 'horas') : ''}`;
+  return h >= 1 ? `falta${h === 1 ? '' : 'm'} ${n(h, 'hora', 'horas')}` : `falta${min === 1 ? '' : 'm'} ${n(min, 'minuto', 'minutos')}`;
+}
+function mostrarFaixaAcesso() {
+  const el = document.getElementById('faixa-acesso');
+  if (!el) return;
+  const teste = acesso && acesso.motivo === 'teste' && acesso.teste_ate, fim = acesso && acesso.motivo === 'encerrado';
+  el.hidden = !(teste || fim);
+  if (teste) el.innerHTML = `Teste grátis: ${tempoRestante(acesso.teste_ate)}. <button onclick="abrir('planos')" class="underline font-extrabold">Ver planos</button>`;
+  if (fim) el.innerHTML = `Seu teste grátis terminou. <button onclick="abrir('planos')" class="underline font-extrabold">Assinar para continuar</button>`;
+}
+setInterval(mostrarFaixaAcesso, 60000);
+
 // ---------- NAVEGAÇÃO ----------
 function abrir(modulo, rolarParaAreas) {
   if (estadoConteudo !== 'ok') { telaConteudo(); return; }
+  if (semAcesso() && !['inicio', 'perfil', 'planos', 'desempenho'].includes(modulo)) modulo = 'planos';
   if (modulo !== 'inicio' && modulo !== 'perfil' && modulo !== 'planos' && !area()) { modulo = 'inicio'; rolarParaAreas = true; }
   // Só volta ao topo quando troca de tela. Marcar, riscar, confirmar etc. redesenham a mesma tela e mantêm a posição.
   const trocouDeTela = estado.modulo !== modulo;
@@ -435,6 +463,7 @@ async function confirmar() {
       const r = await fetch(`${API}/questoes/${encodeURIComponent(q.id)}/responder`, {
         method: 'POST', headers: cabecalhos(true), body: JSON.stringify({ resposta: escolha })
       });
+      if (r.status === 402) { acessoEncerrado(); return; }
       if (!r.ok) throw new Error(r.status);
       const g = await r.json();
       q.correta = g.correta; q.comentario = g.comentario || '';
@@ -832,7 +861,8 @@ function cabecalhos(json) {
 }
 async function pegar(caminho) {
   const r = await fetch(API + caminho, { headers: cabecalhos(false) });
-  if (!r.ok) throw new Error(caminho + ' ' + r.status);
+  if (r.status === 402 && !semAcesso()) definirAcesso({ liberado: false, motivo: 'encerrado', teste_ate: null });
+  if (!r.ok) { const e = new Error(caminho + ' ' + r.status); e.status = r.status; throw e; }
   return r.json();
 }
 // Gabaritos que o aluno já recebeu ao responder (a API só entrega depois da resposta).
@@ -842,13 +872,13 @@ function aplicarGabaritos() {
 }
 // Respostas dadas sem o gabarito guardado neste aparelho: busca o gabarito uma vez.
 async function completarGabaritos() {
-  if (!usandoAPI) return;
+  if (!usandoAPI || semAcesso()) return;
   const r = respostas(); const dg = ler(); dg.gabaritos = dg.gabaritos || {};
   for (const q of QUESTOES.filter(q => r[q.id] && !q.correta)) {
     try {
       const g = await fetch(`${API}/questoes/${encodeURIComponent(q.id)}/responder`, {
         method: 'POST', headers: cabecalhos(true), body: JSON.stringify({ resposta: r[q.id].escolha })
-      }).then(x => x.json());
+      }).then(x => { if (!x.ok) throw new Error(x.status); return x.json(); });
       q.correta = g.correta; q.comentario = g.comentario || '';
       dg.gabaritos[q.id] = { correta: q.correta, comentario: q.comentario };
     } catch (e) {}
@@ -857,7 +887,7 @@ async function completarGabaritos() {
 }
 async function carregarDaAPI() {
   try {
-    const [areas, materias, cards] = await Promise.all([pegar('/areas'), pegar('/materias'), pegar('/flashcards')]);
+    const [areas, materias, cards] = await Promise.all([pegar('/areas'), pegar('/materias'), pegar('/flashcards').catch(e => { if (e.status === 402) return []; throw e; })]);
     Object.keys(MATERIAS).forEach(k => delete MATERIAS[k]);
     materias.forEach(m => { MATERIAS[m.id] = { nome: m.nome, comum: m.comum, topicos: m.topicos, total_questoes: m.total_questoes }; });
     AREAS.splice(0, AREAS.length, ...areas);
@@ -888,7 +918,7 @@ async function carregarQuestoesArea() {
   const id = ++cargaId;
   QUESTOES.splice(0, QUESTOES.length);
   inicioArea = 0;
-  if (!estado.areaId || !usandoAPI) return;
+  if (!estado.areaId || !usandoAPI || semAcesso()) return;
   estado.carregandoQuestoes = true; estado.semente = Math.random().toString(36).slice(2, 10);
   if (estado.modulo === 'questoes') abrir('questoes');
   try {
@@ -961,7 +991,8 @@ async function carregarConteudo() {
     if (c.criterios_redacao) CRITERIOS_REDACAO.splice(0, CRITERIOS_REDACAO.length, ...c.criterios_redacao.map(esc));
     if (c.pegadinhas) { PEGADINHAS.alerta = c.pegadinhas.alerta; PEGADINHAS.excecao = c.pegadinhas.excecao; }
     if (c.planos) PLANOS = c.planos;
-    loginObrigatorio = c.acesso ? c.acesso.login_obrigatorio !== false : true;
+    cobrancaAtiva = !!(c.acesso && c.acesso.cobranca_ativa); diasDeTeste = (c.acesso && c.acesso.teste_dias) ?? 2;
+    loginObrigatorio = c.acesso ? cobrancaAtiva || c.acesso.login_obrigatorio !== false : true;
     aplicarRegraDeLogin();
     const rodape = document.getElementById('rodape');
     if (c.rodape && rodape) rodape.textContent = c.rodape;

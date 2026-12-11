@@ -55,7 +55,7 @@ function renderPerfil() {
       <label class="text-xs font-bold">Estado<select name="uf" class="${campo} mt-1"><option value="">—</option>${UFS.map(u => `<option ${u === p.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
       <label class="text-xs font-bold sm:col-span-2">Concurso que você está estudando<input name="concurso_alvo" maxlength="120" value="${esc(p.concurso_alvo || '')}" placeholder="Ex.: INSS — Técnico do Seguro Social" class="${campo} mt-1"></label>
       <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
-        <span class="text-[11px] text-slate-500">Plano: <strong>${esc(p.plano)}</strong>${p.plano_validade ? ' (válido até ' + String(p.plano_validade).slice(0, 10).split('-').reverse().join('/') + ')' : ''} • Aluno desde ${new Date(p.primeiro_acesso).toLocaleDateString('pt-BR')}</span>
+        <span class="text-[11px] text-slate-500">Plano: <strong>${esc(acesso && acesso.motivo === 'teste' ? 'teste grátis' : p.plano)}</strong>${p.plano_validade ? ' (válido até ' + String(p.plano_validade).slice(0, 10).split('-').reverse().join('/') + ')' : ''} • Aluno desde ${new Date(p.primeiro_acesso).toLocaleDateString('pt-BR')}${cobrancaAtiva ? ` • <button type="button" onclick="abrir('planos')" class="font-bold text-indigo-600 dark:text-indigo-400">Meu plano</button>` : ''}</span>
         <button class="${BOTAO}"><i data-lucide="save" class="w-4 h-4"></i> Salvar alterações</button>
       </div>
     </form>

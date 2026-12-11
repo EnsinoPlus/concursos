@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from main import consulta, exigir_login_se_ativo, pool, usuario_do_token
+from main import consulta, exigir_acesso, pool, usuario_do_token
 
 rota = APIRouter(prefix="/api")
 
@@ -67,7 +67,7 @@ class Reporte(BaseModel):
 
 @rota.post("/questoes/{qid}/reportar")
 def reportar(qid: str, corpo: Reporte, request: Request):
-    exigir_login_se_ativo(request)
+    exigir_acesso(request)
     if corpo.motivo not in MOTIVOS:
         raise HTTPException(400, "Escolha o tipo de problema")
     detalhe = (corpo.detalhe or "").strip()[:1000] or None

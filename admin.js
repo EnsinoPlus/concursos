@@ -110,12 +110,12 @@ async function abrirSemLogin(eu) {
 }
 
 // ---------- ABAS ----------
-const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Reportes', 'flag'], ['comentarios', 'Comentários', 'message-circle'], ['cards', 'Flashcards', 'layers'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
+const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Reportes', 'flag'], ['comentarios', 'Comentários', 'message-circle'], ['assinaturas', 'Assinaturas', 'credit-card'], ['cards', 'Flashcards', 'layers'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
 function mostrar(a) {
   aba = a;
   document.getElementById('abas').innerHTML = ABAS.map(([id, nome, ic]) => `<button onclick="mostrar('${id}')" class="px-3 py-2.5 border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 ${id === aba ? 'border-indigo-600 text-indigo-700 dark:text-indigo-300' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900'}"><i data-lucide="${ic}" class="w-4 h-4"></i>${nome}</button>`).join('');
   document.getElementById('conteudo').innerHTML = '<p class="text-sm text-slate-500">Carregando...</p>';
-  ({ resumo: abaResumo, alunos: abaAlunos, questoes: abaQuestoes, reportes: abaReportes, comentarios: abaComentarios, cards: abaCards, areas: abaAreas, materias: abaMaterias, textos: abaTextos, admins: abaAdmins, historico: abaHistorico })[a]().then(icones).catch(e => {
+  ({ resumo: abaResumo, alunos: abaAlunos, questoes: abaQuestoes, reportes: abaReportes, comentarios: abaComentarios, assinaturas: abaAssinaturas, cards: abaCards, areas: abaAreas, materias: abaMaterias, textos: abaTextos, admins: abaAdmins, historico: abaHistorico })[a]().then(icones).catch(e => {
     document.getElementById('conteudo').innerHTML = `<p class="text-sm text-rose-600">${esc(e.message)}</p>`;
   });
 }
@@ -429,6 +429,33 @@ async function mudarComentario(id, status) {
   mostrar('comentarios');
 }
 
+// ---------- ASSINATURAS ----------
+async function abaAssinaturas() {
+  const r = await api('/admin/assinaturas');
+  const dia = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
+  const FORMA = { pix: 'Pix', cartao: 'Cartão' };
+  const SITUACAO = { pendente: 'aguardando pagamento', ativa: 'ativa', cancelada: 'não renova mais', reembolsada: 'devolvida' };
+  const situacao = !r.configurado ? 'Pagamento desligado: falta cadastrar a chave do Asaas no servidor.'
+    : !r.cobranca_ativa ? 'A chave do Asaas está cadastrada, mas a cobrança está desligada em Textos da página > Acesso.'
+    : r.teste ? 'Cobrança ligada em AMBIENTE DE TESTE do Asaas: nenhum pagamento é de verdade.' : 'Cobrança ligada.';
+  conteudo(`<div class="${CARTAO} space-y-4">
+    <div><h2 class="font-extrabold">Assinaturas</h2><p class="text-xs text-slate-500">${situacao}</p></div>
+    <div class="space-y-3">${r.assinaturas.map(x => `<div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1 text-sm">
+      <div class="flex flex-wrap items-center gap-2"><strong>${esc(x.nome || 'Aluno apagado')}</strong><span class="text-xs text-slate-500">${esc(x.email || '')}</span>
+        <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-xs font-semibold">${esc(SITUACAO[x.status] || x.status)}</span>
+        <span class="ml-auto text-xs text-slate-500">${data(x.criada_em)}</span></div>
+      <p class="text-xs text-slate-600 dark:text-slate-400">${x.plano === 'anual' ? 'Anual' : 'Mensal'} • ${FORMA[x.forma] || esc(x.forma)}${x.parcelas > 1 ? ` em ${x.parcelas}x` : ''} • R$ ${x.valor.toFixed(2).replace('.', ',')} • acesso até ${dia(x.plano_validade)} • código no Asaas: <span class="font-mono">${esc(x.asaas_pagamento || '—')}</span></p>
+      ${x.reembolso_pedido_em && x.status !== 'reembolsada' ? `<p class="text-xs font-bold text-rose-600">Pediu o dinheiro de volta em ${data(x.reembolso_pedido_em)}. Faça o estorno no painel do Asaas; o acesso termina sozinho depois.</p>` : ''}
+      ${x.renova && x.status === 'ativa' ? `<button onclick="cancelarAssinatura(${x.id})" class="${BOTAO2}">Cancelar renovação</button>` : ''}
+    </div>`).join('') || '<p class="text-sm text-slate-500">Nenhuma assinatura ainda.</p>'}</div>
+  </div>`);
+}
+async function cancelarAssinatura(id) {
+  if (!confirm('Cancelar a renovação automática deste aluno? Ele continua com acesso até o fim do período pago.')) return;
+  await acao(() => api(`/admin/assinaturas/${id}/cancelar`, { method: 'POST' }), 'Renovação cancelada.');
+  mostrar('assinaturas');
+}
+
 // ---------- FLASHCARDS ----------
 let CARDS_TELA = [];
 async function abaCards() {
@@ -699,7 +726,7 @@ async function importarQAPI() {
 }
 
 // ---------- HISTÓRICO ----------
-const NOMES_ACAO = { editar_texto: 'Editou texto da página', criar_materia: 'Criou matéria', apagar_materia: 'Apagou matéria', criar_area: 'Criou área', editar_area: 'Editou área', apagar_area: 'Apagou área', apagar_aluno: 'Apagou aluno', importar_questoes: 'Importou questões', importar_qapi: 'Importou questões da QAPI', pre_cadastrar_aluno: 'Cadastrou aluno', cancelar_pre_cadastro: 'Cancelou cadastro de aluno', adicionar_admin: 'Deu acesso de admin', convidar_admin: 'Convidou admin', cancelar_convite: 'Cancelou convite de admin', remover_admin: 'Removeu admin', editar_aluno: 'Editou aluno', criar_questao: 'Criou questão', editar_questao: 'Editou questão', apagar_questao: 'Apagou questão', criar_flashcard: 'Criou flashcard', editar_flashcard: 'Editou flashcard', apagar_flashcard: 'Apagou flashcard', editar_materia: 'Editou matéria' };
+const NOMES_ACAO = { editar_texto: 'Editou texto da página', criar_materia: 'Criou matéria', apagar_materia: 'Apagou matéria', criar_area: 'Criou área', editar_area: 'Editou área', apagar_area: 'Apagou área', apagar_aluno: 'Apagou aluno', importar_questoes: 'Importou questões', importar_qapi: 'Importou questões da QAPI', cancelar_assinatura: 'Cancelou renovação de assinatura', pre_cadastrar_aluno: 'Cadastrou aluno', cancelar_pre_cadastro: 'Cancelou cadastro de aluno', adicionar_admin: 'Deu acesso de admin', convidar_admin: 'Convidou admin', cancelar_convite: 'Cancelou convite de admin', remover_admin: 'Removeu admin', editar_aluno: 'Editou aluno', criar_questao: 'Criou questão', editar_questao: 'Editou questão', apagar_questao: 'Apagou questão', criar_flashcard: 'Criou flashcard', editar_flashcard: 'Editou flashcard', apagar_flashcard: 'Apagou flashcard', editar_materia: 'Editou matéria' };
 async function abaHistorico() {
   const h = await api('/admin/historico');
   conteudo(`<div class="${CARTAO} space-y-3"><h2 class="font-extrabold">Histórico de alterações</h2>
@@ -798,7 +825,9 @@ async function abaTextos() {
   const pg = TEXTOS.pegadinhas || { alerta: [], excecao: [] };
   conteudo(`<div class="space-y-4">
     ${sec('Módulos', 'Nome e descrição de cada cartão da página inicial.', Object.entries(mods).map(([id, m]) => `<div class="grid sm:grid-cols-3 gap-2"><input name="nome_${id}" value="${esc(m.nome)}" maxlength="60" class="${CAMPO} font-bold"><textarea name="desc_${id}" rows="2" maxlength="300" class="${CAMPO} sm:col-span-2 text-xs">${esc(m.desc)}</textarea></div>`).join(''), 'modulos')}
-    ${sec('Acesso à página dos alunos', 'Define se o aluno precisa entrar com a conta para estudar. Sem login, as questões ficam abertas a qualquer visitante e o progresso fica só no navegador de cada pessoa (não há perfil, plano por conta nem desempenho por aluno). Ao mudar, ajuste também o texto do rodapé. Antes de importar as questões da QAPI, volte a exigir login.', `<label class="inline-flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="login_obrigatorio" ${(TEXTOS.acesso || { login_obrigatorio: true }).login_obrigatorio ? 'checked' : ''}> Exigir login para estudar</label>`, 'acesso')}
+    ${sec('Acesso à página dos alunos', 'Define se o aluno precisa entrar com a conta para estudar. Sem login, as questões ficam abertas a qualquer visitante e o progresso fica só no navegador de cada pessoa (não há perfil, plano por conta nem desempenho por aluno). Ao mudar, ajuste também o texto do rodapé. Antes de importar as questões da QAPI, volte a exigir login.', `<label class="inline-flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="login_obrigatorio" ${(TEXTOS.acesso || { login_obrigatorio: true }).login_obrigatorio ? 'checked' : ''}> Exigir login para estudar</label>
+      <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="cobranca_ativa" ${(TEXTOS.acesso || {}).cobranca_ativa ? 'checked' : ''}> Cobrar pelos planos (exige login; depois do teste grátis, só estuda quem assina)</label>
+      <label class="text-xs font-bold block">Dias de teste grátis<input name="teste_dias" type="number" min="0" max="60" required value="${(TEXTOS.acesso || {}).teste_dias ?? 2}" class="${CAMPO} mt-1 !w-28 block"></label>`, 'acesso')}
     ${sec('Planos e preços', 'Valores da aba Planos da página. O anual precisa custar menos que 12 meses do mensal.', (() => { const pl = TEXTOS.planos || { mensal: {}, anual: {}, beneficios: [] }; return `<div class="grid sm:grid-cols-3 gap-3">
       <label class="text-xs font-bold block">Mensal (R$)<input name="preco_mensal" type="number" step="0.01" min="1" max="9999" required value="${pl.mensal.preco ?? ''}" class="${CAMPO} mt-1"></label>
       <label class="text-xs font-bold block">Anual (R$)<input name="preco_anual" type="number" step="0.01" min="1" max="9999" required value="${pl.anual.preco ?? ''}" class="${CAMPO} mt-1"></label>
@@ -816,7 +845,7 @@ async function salvarTexto(ev, chave) {
   if (chave === 'modulos') { valor = {}; Object.keys(TEXTOS.modulos).forEach(id => { valor[id] = { nome: f['nome_' + id].value, desc: f['desc_' + id].value }; }); }
   else if (chave === 'guias') { valor = {}; Object.keys(TEXTOS.guias).forEach(id => { valor[id] = f['guia_' + id].value.split('\n'); }); }
   else if (chave === 'rodape') valor = f.rodape.value;
-  else if (chave === 'acesso') valor = { login_obrigatorio: f.login_obrigatorio.checked };
+  else if (chave === 'acesso') valor = { login_obrigatorio: f.login_obrigatorio.checked || f.cobranca_ativa.checked, cobranca_ativa: f.cobranca_ativa.checked, teste_dias: Number(f.teste_dias.value) };
   else if (chave === 'planos') valor = { mensal: { preco: Number(f.preco_mensal.value) }, anual: { preco: Number(f.preco_anual.value), parcelas: Number(f.parcelas.value) }, beneficios: f.beneficios.value.split('\n') };
   else if (chave === 'criterios_redacao') valor = f.criterios.value.split('\n');
   else valor = { alerta: f.alerta.value.split('\n'), excecao: f.excecao.value.split('\n') };

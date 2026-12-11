@@ -1,4 +1,5 @@
 """Textos da página que a administração pode editar (módulos, guias, rodapé, critérios, pegadinhas)."""
+import datetime
 import re
 
 from fastapi import APIRouter, HTTPException
@@ -39,7 +40,19 @@ def validar(chave: str, valor, atual):
     if chave == "acesso":
         if not isinstance(valor, dict) or not isinstance(valor.get("login_obrigatorio"), bool):
             raise HTTPException(400, "Formato inválido")
-        return {"login_obrigatorio": valor["login_obrigatorio"]}
+        cobrar, dias = valor.get("cobranca_ativa", False), valor.get("teste_dias", 2)
+        if not isinstance(cobrar, bool):
+            raise HTTPException(400, "Formato inválido")
+        if isinstance(dias, bool) or not isinstance(dias, int) or not 0 <= dias <= 60:
+            raise HTTPException(400, "Dias de teste grátis: de 0 a 60")
+        saida = {"login_obrigatorio": valor["login_obrigatorio"] or cobrar, "cobranca_ativa": cobrar, "teste_dias": dias}
+        if cobrar:
+            from assinaturas import configurado
+            if not configurado():
+                raise HTTPException(400, "Antes de ligar a cobrança, cadastre a chave do Asaas no servidor")
+            antes = atual if isinstance(atual, dict) and atual.get("cobranca_ativa") else {}
+            saida["cobranca_desde"] = antes.get("cobranca_desde") or datetime.datetime.now(datetime.timezone.utc).isoformat()
+        return saida
     if chave == "rodape":
         return _texto(valor, 1, 200, "Rodapé")
     if chave == "criterios_redacao":
