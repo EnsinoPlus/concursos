@@ -777,7 +777,7 @@ function copiarRecurso() {
 
 // ---------- LATERAL (GUIA E CARTÃO DE RESPOSTAS) ----------
 const GUIAS = {
-  planos: ['Compare o plano mensal e o anual.', 'O anual sai mais barato por mês.', 'A assinatura online chega em breve.'],
+  planos: ['Compare o plano mensal e o anual.', 'O anual sai mais barato por mês.', 'No mensal, cancele a renovação quando quiser.'],
   inicio: ['Escolha a sua área (por exemplo, Saúde ou Policial).', 'A sala monta seu plano: matérias básicas + matérias da área.', 'Abra um módulo e comece pelo Caderno de Questões.'],
   questoes: ['Escolha a matéria no filtro (ou deixe "Todas").', 'Marque uma alternativa e clique em Confirmar.', 'Errou? Use "Mostrar resposta" para ver a letra certa.', 'Depois de responder, leia os comentários dos alunos e deixe o seu.', 'Use o ícone de risco para eliminar alternativas.', '"Salvar como flashcard" leva a questão para sua revisão.'],
   flashcards: ['Leia a frente e tente lembrar a resposta.', 'Clique no cartão para virar.', 'Avalie sua lembrança: o cartão volta amanhã, em 3 ou em 7 dias.'],
