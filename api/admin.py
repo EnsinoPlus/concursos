@@ -1,6 +1,7 @@
 """Área administrativa — exige login de um usuário da tabela admins.
 Toda alteração fica registrada em admin_log."""
 import datetime
+import html
 import os
 import re
 import time
@@ -617,21 +618,46 @@ class NovoAdmin(BaseModel):
     email: str
 
 
+def _passos_email(passos: list[str]) -> str:
+    """Lista numerada no visual do e-mail (círculo com o número + texto)."""
+    linhas = "".join(
+        f'''<tr><td style="width:30px;vertical-align:top;padding:0 0 12px">
+          <div style="width:24px;height:24px;line-height:24px;border-radius:12px;background:#eef2ff;color:#4338ca;font-weight:bold;font-size:12px;text-align:center">{n}</div></td>
+          <td style="vertical-align:top;padding:2px 0 12px;font-size:14px;line-height:1.5;color:#334155">{p}</td></tr>'''
+        for n, p in enumerate(passos, 1))
+    return f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 8px">{linhas}</table>'''
+
+
 def _avisar_novo_admin(request: Request, email: str, nome: str | None, ja_tem_conta: bool) -> bool:
     """E-mail avisando a pessoa que ela virou administradora (ou foi convidada). Falha no envio não desfaz o acesso."""
     from contas import _enviar_email, _site  # importado aqui: contas e admin dependem de main
     site = _site(request)
+    painel = site + "/admin.html"
+    email_html = html.escape(email)
+    pode = ("""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 4px">
+      <tr><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.6;color:#334155">
+        <strong style="color:#0f172a">No painel você pode:</strong><br>
+        • cadastrar e editar questões, flashcards, matérias e áreas;<br>
+        • responder às questões que os alunos põem em análise;<br>
+        • acompanhar alunos, assinaturas e outros administradores.
+      </td></tr></table>""")
     if ja_tem_conta:
-        texto = ("Você agora é administrador(a) do Ensino Plus Concursos. Entre na página com este e-mail "
-                 "e abra o painel de administração no botão abaixo.")
-        botao, link = "Abrir o painel", site + "/admin.html"
+        texto = "Você agora faz parte da equipe que administra o <strong>Ensino Plus Concursos</strong>."
+        passos = [f"Entre na página com o e-mail <strong>{email_html}</strong>.",
+                  "Clique no botão <strong>Admin</strong>, no topo da página, ou use o botão abaixo."]
+        botao, link = "Abrir o painel", painel
     else:
-        texto = ("Você foi convidado(a) para administrar o Ensino Plus Concursos. Crie sua conta com este e-mail: "
-                 "no primeiro acesso você já vira administrador(a) e o painel fica em " + site + "/admin.html")
+        texto = ("Você foi convidado(a) para fazer parte da equipe que administra o <strong>Ensino Plus Concursos</strong>. "
+                 "Para começar, é só criar sua conta.")
+        passos = [f"Clique em <strong>Criar minha conta</strong> e cadastre-se com o e-mail <strong>{email_html}</strong>.",
+                  "Confirme seu e-mail pelo link que vamos enviar em seguida.",
+                  f"Pronto: o botão <strong>Admin</strong> aparece no topo da página. O painel também fica em "
+                  f'<a href="{painel}" style="color:#4f46e5">{html.escape(painel)}</a>.']
         botao, link = "Criar minha conta", site + "/"
     try:
-        _enviar_email(email, nome, "Você é administrador(a) do Ensino Plus Concursos", "Acesso de administrador liberado",
-                      texto, botao, link, aviso="Se você não esperava este acesso, avise a equipe do Ensino Plus.")
+        _enviar_email(email, nome, "Você é administrador(a) do Ensino Plus Concursos", "Seu acesso de administrador está pronto",
+                      texto, botao, link, aviso="Se você não esperava este acesso, avise a equipe do Ensino Plus.",
+                      extra_html=_passos_email(passos) + pode)
         return True
     except Exception as e:  # noqa: BLE001 - o acesso já foi dado; só registra a falha do e-mail
         print("[admin] aviso ao novo administrador não enviado:", e, flush=True)
