@@ -42,6 +42,7 @@ const estado = {
   cardVirado: false,
   carregandoQuestoes: false,
   reportando: null,
+  tipoAnalise: 'reclamacao',
   semente: ''
 };
 function area() { return AREAS.find(a => a.id === estado.areaId) || null; }
@@ -302,6 +303,7 @@ function renderQuestoes() {
       <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">${MATERIAS[q.materia].nome}</span>
     </div>
     ${origemQuestao(q)}
+    ${seloAnalise(q)}
     ${textoBase(q)}
     <p class="text-base leading-relaxed text-slate-900 dark:text-white">${md(q.enunciado)}</p>
     <div class="space-y-2">${alternativas}</div>
@@ -408,38 +410,82 @@ async function denunciarComentario(id) {
   const g = comentariosDaQuestao[qid], c = g && g.lista.find(x => x.id === id); if (c) c.denunciado = true;
   if (naTela(qid)) desenharComentarios(qid);
 }
-// ---------- REPORTAR ERRO NA QUESTÃO ----------
+// ---------- QUESTÃO EM ANÁLISE (reclamação ou proposta de resposta melhor) ----------
 const MOTIVOS_REPORTE = [['gabarito', 'Gabarito errado'], ['enunciado', 'Erro no enunciado ou nas alternativas'], ['explicacao', 'Explicação errada ou faltando'], ['desatualizada', 'Questão desatualizada (lei mudou)'], ['outro', 'Outro problema']];
+const MINHAS_ANALISES = {};   // id da questão -> último pedido do aluno (situação e resposta da administração)
+async function carregarMinhasAnalises() {
+  if (!usandoAPI || typeof tokenAtual === 'undefined' || !tokenAtual) return;
+  try {
+    const lista = await pegar('/minhas-analises');
+    Object.keys(MINHAS_ANALISES).forEach(k => delete MINHAS_ANALISES[k]);
+    lista.forEach(a => { MINHAS_ANALISES[a.questao] = a; });
+    if (estado.modulo === 'questoes') abrir('questoes');
+  } catch (e) {}
+}
+// Selo mostrado a todos enquanto algum aluno tiver um pedido aberto sobre a questão.
+function seloAnalise(q) {
+  if (!q.em_analise) return '';
+  return `<div class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+    <i data-lucide="search-check" class="w-4 h-4 shrink-0 mt-0.5"></i>
+    <span><strong>Questão em análise.</strong> Um aluno questionou o gabarito ou o texto desta questão, e a equipe está revisando.</span>
+  </div>`;
+}
+function situacaoAnalise(a) {
+  const nome = { aberto: ['Em análise', 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'], resolvido: ['Analisada: questão corrigida', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'], descartado: ['Analisada: questão mantida', 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'] }[a.status] || [a.status, ''];
+  const pedido = a.motivo === 'proposta' ? `Você propôs a letra <strong>${esc(a.letra_proposta || '')}</strong> como resposta.` : `Sua reclamação: ${esc(a.motivo_texto || '')}.`;
+  return `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-1.5 text-left">
+    <div class="flex flex-wrap items-center gap-2"><i data-lucide="search-check" class="w-3.5 h-3.5"></i><span class="px-2 py-0.5 rounded-md font-semibold ${nome[1]}">${nome[0]}</span><span class="text-slate-600 dark:text-slate-400">${pedido}</span></div>
+    ${a.resposta_admin ? `<p class="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-slate-800 dark:text-slate-200"><strong>Resposta da equipe:</strong> ${esc(a.resposta_admin)}</p>` : ''}
+  </div>`;
+}
 function caixaReporte(q) {
   if (!usandoAPI) return '';
+  const minha = MINHAS_ANALISES[q.id];
   const enviados = ler().reportes || {};
   if (estado.reportando !== q.id) {
+    const botao = `<button onclick="abrirReporte()" class="toque text-xs font-semibold text-slate-500 hover:text-amber-600 inline-flex items-center gap-1.5"><i data-lucide="search-check" class="w-3.5 h-3.5"></i> Pôr esta questão em análise</button>`;
+    if (minha) return `<div class="space-y-2">${situacaoAnalise(minha)}${minha.status !== 'aberto' ? `<div class="text-center">${botao}</div>` : ''}</div>`;
     return `<div class="text-center">${enviados[q.id]
-      ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1.5"><i data-lucide="flag" class="w-3.5 h-3.5"></i> Você reportou um problema nesta questão. Obrigado!</span>`
-      : `<button onclick="abrirReporte()" class="toque text-xs font-semibold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1.5"><i data-lucide="flag" class="w-3.5 h-3.5"></i> Reportar erro nesta questão</button>`}</div>`;
+      ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1.5"><i data-lucide="search-check" class="w-3.5 h-3.5"></i> Você pôs esta questão em análise. Obrigado!</span>`
+      : botao}</div>`;
   }
-  return `<form onsubmit="enviarReporte(event)" class="p-4 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/60 dark:bg-rose-950/30 space-y-3 text-sm">
-    <strong class="block text-rose-800 dark:text-rose-300">Qual é o problema desta questão?</strong>
-    <div class="space-y-1.5">${MOTIVOS_REPORTE.filter(([v]) => v !== 'explicacao' || q.comentario).map(([v, t], i) => `<label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="motivo" value="${v}" ${i === 0 ? 'checked' : ''}> ${t}</label>`).join('')}</div>
-    <textarea name="detalhe" maxlength="1000" rows="3" placeholder="Explique em poucas palavras (opcional). Ex.: a resposta certa é a letra B, conforme o art. 7º da CF." class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"></textarea>
+  const proposta = estado.tipoAnalise === 'proposta';
+  const aba = (v, t, icone) => `<button type="button" onclick="estado.tipoAnalise = '${v}'; abrir('questoes')" class="flex-1 px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 ${estado.tipoAnalise === v ? 'bg-white dark:bg-slate-900 shadow text-amber-700 dark:text-amber-300' : 'text-slate-600 dark:text-slate-400'}"><i data-lucide="${icone}" class="w-3.5 h-3.5"></i>${t}</button>`;
+  const letras = Object.keys(q.alternativas || {});
+  return `<form onsubmit="enviarReporte(event)" class="p-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30 space-y-3 text-sm">
+    <strong class="block text-amber-900 dark:text-amber-200">Pôr esta questão em análise</strong>
+    <div class="flex gap-1 p-1 rounded-xl bg-amber-100/70 dark:bg-slate-800">${aba('reclamacao', 'Fazer uma reclamação', 'message-square-warning')}${aba('proposta', 'Propor uma resposta melhor', 'lightbulb')}</div>
+    ${proposta
+      ? `<div class="space-y-1.5"><span class="block font-semibold">Qual alternativa você considera correta?</span>
+          <div class="flex flex-wrap gap-2">${letras.map(l => `<label class="cursor-pointer"><input type="radio" name="letra" value="${esc(l)}" class="peer sr-only"><span class="inline-flex w-10 h-10 items-center justify-center rounded-xl border-2 border-slate-300 dark:border-slate-700 font-bold peer-checked:border-amber-500 peer-checked:bg-amber-100 dark:peer-checked:bg-amber-900/50">${esc(l)}</span></label>`).join('')}</div></div>
+        <textarea name="detalhe" maxlength="1000" rows="3" required minlength="10" placeholder="Por que essa é a resposta certa? Cite a lei, súmula ou artigo. Ex.: pela Súmula 410 do TST, a ação rescisória não admite reexame de provas." class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"></textarea>`
+      : `<div class="space-y-1.5">${MOTIVOS_REPORTE.filter(([v]) => v !== 'explicacao' || q.comentario).map(([v, t], i) => `<label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="motivo" value="${v}" ${i === 0 ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        <textarea name="detalhe" maxlength="1000" rows="3" placeholder="Explique em poucas palavras (opcional). Ex.: a alternativa C tem um erro de digitação." class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"></textarea>`}
+    <p class="text-[11px] text-slate-500">Enquanto a análise estiver aberta, a questão aparece com o selo "Em análise". A resposta da equipe aparece aqui, nesta questão.</p>
     <div class="flex justify-end gap-2">
       <button type="button" onclick="estado.reportando = null; abrir('questoes')" class="${BOTAO2}">Cancelar</button>
-      <button class="${BOTAO}"><i data-lucide="send" class="w-4 h-4"></i> Enviar reporte</button>
+      <button class="${BOTAO}"><i data-lucide="send" class="w-4 h-4"></i> Enviar para análise</button>
     </div>
   </form>`;
 }
-function abrirReporte() { estado.reportando = questoesFiltradas()[estado.qIdx].id; abrir('questoes'); }
+function abrirReporte() { estado.reportando = questoesFiltradas()[estado.qIdx].id; estado.tipoAnalise = estado.tipoAnalise || 'reclamacao'; abrir('questoes'); }
 async function enviarReporte(ev) {
   ev.preventDefault();
   const f = ev.target; const qid = estado.reportando;
+  const proposta = estado.tipoAnalise === 'proposta';
+  const letra = proposta ? (f.querySelector('input[name="letra"]:checked') || {}).value : '';
+  if (proposta && !letra) { alert('Escolha a alternativa que você considera correta.'); return; }
   const botao = f.querySelector('button:not([type])'); botao.disabled = true;
+  const motivo = proposta ? 'proposta' : f.motivo.value;
   try {
     const r = await fetch(`${API}/questoes/${encodeURIComponent(qid)}/reportar`, {
-      method: 'POST', headers: cabecalhos(true), body: JSON.stringify({ motivo: f.motivo.value, detalhe: f.detalhe.value })
+      method: 'POST', headers: cabecalhos(true), body: JSON.stringify({ motivo, detalhe: f.detalhe.value, letra: letra || '' })
     });
     const corpo = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof corpo.detail === 'string' ? corpo.detail : 'Não foi possível enviar agora. Tente de novo.');
     const d = ler(); d.reportes = d.reportes || {}; d.reportes[qid] = hoje(); salvar(d);
+    const q = QUESTOES.find(x => x.id === qid); if (q) q.em_analise = true;
+    if (typeof tokenAtual !== 'undefined' && tokenAtual) MINHAS_ANALISES[qid] = { questao: qid, motivo, letra_proposta: letra || null, status: 'aberto', motivo_texto: proposta ? 'Proposta de resposta melhor' : (MOTIVOS_REPORTE.find(m => m[0] === motivo) || [, ''])[1] };
     estado.reportando = null; abrir('questoes');
   } catch (e) { alert(e.message === 'Failed to fetch' ? 'Sem conexão. Tente de novo.' : e.message); botao.disabled = false; }
 }
@@ -926,6 +972,7 @@ async function carregarDaAPI() {
   }
   abrir(estado.modulo);
   if (estadoConteudo === 'ok') carregarQuestoesArea();   // só as questões da área do aluno, não o banco todo
+  if (estadoConteudo === 'ok') carregarMinhasAnalises();
 }
 
 // ---------- CARGA DAS QUESTÕES (limite estável) ----------

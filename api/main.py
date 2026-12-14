@@ -184,7 +184,8 @@ def questoes(
         params.append(ids)
     where = ("where " + " and ".join(filtros)) if filtros else ""
     campos = """q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem,
-                t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte"""
+                t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte,
+                exists(select 1 from reportes r where r.questao = q.id and r.status = 'aberto') as em_analise"""
     origem = """from questoes q join materias m on m.id = q.materia
                 left join textos_base t on t.codigo = q.texto"""
     if em_lotes:

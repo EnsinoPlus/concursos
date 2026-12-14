@@ -1,7 +1,9 @@
-"""Reportar erro em questão.
+"""Questão em análise.
 
-O aluno aponta um problema numa questão (gabarito, enunciado, explicação...). O reporte fica guardado
-para a administração ver, corrigir a questão e marcar como resolvido ou descartado.
+O aluno põe uma questão em análise de dois jeitos: com uma reclamação (gabarito, enunciado, explicação...) ou
+propondo uma resposta melhor (outra letra, com a justificativa). Enquanto houver pedido aberto, a questão aparece
+para todos com o selo "Em análise". A administração corrige a questão, marca o pedido como resolvido ou
+descartado e pode deixar uma resposta, que o aluno vê na própria questão.
 """
 import time
 from collections import defaultdict, deque
@@ -19,6 +21,7 @@ MOTIVOS = {
     "explicacao": "Explicação errada ou faltando",
     "desatualizada": "Questão desatualizada (lei mudou)",
     "outro": "Outro problema",
+    "proposta": "Proposta de resposta melhor",
 }
 STATUS = {"aberto", "resolvido", "descartado"}
 
@@ -41,6 +44,10 @@ def preparar_tabela():
             status text not null default 'aberto',
             criado_em timestamptz not null default now(),
             resolvido_em timestamptz)""")
+        # Colunas da "questão em análise" (proposta de resposta e resposta da administração).
+        c.execute("alter table reportes add column if not exists letra_proposta text")
+        c.execute("alter table reportes add column if not exists resposta_admin text")
+        c.execute("create index if not exists reportes_aluno on reportes(aluno_id, criado_em desc)")
         c.execute("create index if not exists reportes_status on reportes(status, criado_em desc)")
         c.execute("create index if not exists reportes_questao on reportes(questao)")
     _tabela_pronta = True
@@ -63,6 +70,7 @@ def _limitar(quem: str):
 class Reporte(BaseModel):
     motivo: str
     detalhe: str = ""
+    letra: str = ""       # só na proposta de resposta melhor
 
 
 @rota.post("/questoes/{qid}/reportar")
@@ -73,8 +81,16 @@ def reportar(qid: str, corpo: Reporte, request: Request):
     detalhe = (corpo.detalhe or "").strip()[:1000] or None
     if corpo.motivo == "outro" and not detalhe:
         raise HTTPException(400, "Conte em poucas palavras qual é o problema")
-    if not consulta("select 1 from questoes where id = %s", (qid,)):
+    q = consulta("select alternativas from questoes where id = %s", (qid,))
+    if not q:
         raise HTTPException(404, "Questão não encontrada")
+    letra = None
+    if corpo.motivo == "proposta":
+        letra = (corpo.letra or "").strip().upper()
+        if letra not in (q[0]["alternativas"] or {}):
+            raise HTTPException(400, "Escolha a alternativa que você considera correta")
+        if not detalhe or len(detalhe) < 10:
+            raise HTTPException(400, "Explique por que essa é a resposta certa (lei, súmula, artigo...)")
     # Quem está logado fica identificado; sem login (página aberta) o reporte é anônimo.
     aluno = None
     if request.headers.get("authorization", "").lower().startswith("bearer "):
@@ -87,9 +103,22 @@ def reportar(qid: str, corpo: Reporte, request: Request):
     if aluno and consulta("""select 1 from reportes where questao = %s and aluno_id = %s and motivo = %s
                              and status = 'aberto'""", (qid, aluno["id"], corpo.motivo)):
         return {"ok": True, "repetido": True}
-    consulta("""insert into reportes(questao, motivo, detalhe, aluno_id, email) values(%s,%s,%s,%s,%s) returning id""",
-             (qid, corpo.motivo, detalhe, aluno["id"] if aluno else None, aluno.get("email") if aluno else None))
+    consulta("""insert into reportes(questao, motivo, detalhe, letra_proposta, aluno_id, email)
+                values(%s,%s,%s,%s,%s,%s) returning id""",
+             (qid, corpo.motivo, detalhe, letra, aluno["id"] if aluno else None, aluno.get("email") if aluno else None))
     return {"ok": True}
+
+
+@rota.get("/minhas-analises")
+def minhas_analises(request: Request):
+    """Pedidos de análise do aluno logado, com a situação e a resposta da administração (o mais recente por questão)."""
+    aluno = usuario_do_token(request)
+    linhas = consulta(
+        """select distinct on (questao) questao, motivo, letra_proposta, status, resposta_admin, criado_em, resolvido_em
+           from reportes where aluno_id = %s order by questao, criado_em desc""", (aluno["id"],))
+    for l in linhas:
+        l["motivo_texto"] = MOTIVOS.get(l["motivo"], l["motivo"])
+    return linhas
 
 
 # ---------- administração ----------
@@ -103,7 +132,7 @@ def listar(request: Request, status: str = "aberto", limite: int = Query(50, ge=
     if status in STATUS:
         filtro, params = "where r.status = %s", [status]
     linhas = consulta(
-        f"""select r.id, r.questao, r.motivo, r.detalhe, r.email, r.status, r.criado_em, r.resolvido_em,
+        f"""select r.id, r.questao, r.motivo, r.detalhe, r.letra_proposta, r.resposta_admin, r.email, r.status, r.criado_em, r.resolvido_em,
                    q.materia, q.enunciado, q.correta,
                    (select count(*) from reportes x where x.questao = r.questao and x.status = 'aberto')::int as abertos_da_questao
             from reportes r left join questoes q on q.id = r.questao {filtro}
@@ -119,6 +148,7 @@ def listar(request: Request, status: str = "aberto", limite: int = Query(50, ge=
 class NovoStatus(BaseModel):
     status: str
     todos_da_questao: bool = False
+    resposta: str | None = None   # recado para o aluno; None mantém o que já havia
 
 
 @rota.patch("/admin/reportes/{rid}")
@@ -132,11 +162,15 @@ def mudar_status(rid: int, corpo: NovoStatus, request: Request):
     if not r:
         raise HTTPException(404, "Reporte não encontrado")
     quando = "now()" if corpo.status != "aberto" else "null"
+    resposta = ((corpo.resposta or "").strip()[:2000] or None) if corpo.resposta is not None else None
+    trocar = ", resposta_admin = %s" if corpo.resposta is not None else ""
+    extra = (resposta,) if corpo.resposta is not None else ()
     if corpo.todos_da_questao:
-        ids = consulta(f"""update reportes set status = %s, resolvido_em = {quando}
-                           where questao = %s and status = 'aberto' returning id""", (corpo.status, r[0]["questao"]))
+        ids = consulta(f"""update reportes set status = %s, resolvido_em = {quando}{trocar}
+                           where questao = %s and (status = 'aberto' or id = %s) returning id""",
+                       (corpo.status, *extra, r[0]["questao"], rid))
     else:
-        ids = consulta(f"update reportes set status = %s, resolvido_em = {quando} where id = %s returning id",
-                       (corpo.status, rid))
+        ids = consulta(f"update reportes set status = %s, resolvido_em = {quando}{trocar} where id = %s returning id",
+                       (corpo.status, *extra, rid))
     registrar(adm, "reporte_" + corpo.status, r[0]["questao"], {"reportes": [i["id"] for i in ids]})
     return {"ok": True, "alterados": len(ids)}

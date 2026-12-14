@@ -110,7 +110,7 @@ async function abrirSemLogin(eu) {
 }
 
 // ---------- ABAS ----------
-const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Reportes', 'flag'], ['comentarios', 'Comentários', 'message-circle'], ['assinaturas', 'Assinaturas', 'credit-card'], ['cards', 'Flashcards', 'layers'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
+const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Em análise', 'search-check'], ['comentarios', 'Comentários', 'message-circle'], ['assinaturas', 'Assinaturas', 'credit-card'], ['cards', 'Flashcards', 'layers'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
 function mostrar(a) {
   aba = a;
   document.getElementById('abas').innerHTML = ABAS.map(([id, nome, ic]) => `<button onclick="mostrar('${id}')" class="px-3 py-2.5 border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 ${id === aba ? 'border-indigo-600 text-indigo-700 dark:text-indigo-300' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900'}"><i data-lucide="${ic}" class="w-4 h-4"></i>${nome}</button>`).join('');
@@ -129,7 +129,7 @@ async function abaResumo() {
     ${bloco('Alunos', r.alunos, `${r.ativos_7d} ativos nos últimos 7 dias`)}
     ${bloco('Questões', r.questoes, `${r.questoes_nao_revisadas} aguardando revisão`)}
     ${bloco('Flashcards', r.flashcards)}
-    ${bloco('Reportes de erro', r.reportes_abertos, 'abertos, enviados pelos alunos')}
+    ${bloco('Questões em análise', r.reportes_abertos, 'pedidos abertos, enviados pelos alunos')}
     ${bloco('Comentários', r.comentarios, 'denunciados: ' + r.comentarios_denunciados)}
     ${bloco('Matérias', MATERIAS.length)}
     ${bloco('Alunos com progresso', r.alunos_com_progresso, 'têm o progresso guardado na conta')}
@@ -355,8 +355,10 @@ async function abaReportes() {
         ${x.abertos_da_questao > 1 ? `<span class="text-rose-600 font-bold">${x.abertos_da_questao} reportes abertos nesta questão</span>` : ''}
         <span class="ml-auto text-slate-500">${data(x.criado_em)} · ${esc(x.email || 'sem login')}</span>
       </div>
+      ${x.letra_proposta ? `<p class="text-sm"><strong>Resposta proposta pelo aluno: letra ${esc(x.letra_proposta)}</strong> (gabarito atual: ${esc(x.correta || '?')})</p>` : ''}
       ${x.detalhe ? `<p class="text-sm p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">${esc(x.detalhe)}</p>` : '<p class="text-xs text-slate-500">O aluno não escreveu detalhes.</p>'}
       ${x.enunciado ? `<p class="text-sm text-slate-600 dark:text-slate-400 line-clamp-3">${esc(x.enunciado)} <strong class="text-emerald-700 dark:text-emerald-400">(Gabarito: ${esc(x.correta)})</strong></p>` : ''}
+      <textarea id="resp-${x.id}" maxlength="2000" rows="2" placeholder="Resposta para o aluno (opcional). Ele vê este texto na própria questão." class="${CAMPO} text-sm">${esc(x.resposta_admin || '')}</textarea>
       <div class="flex flex-wrap gap-2">
         ${x.materia ? `<button onclick="abrirQuestaoReportada('${esc(x.questao)}')" class="${BOTAO2}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Abrir e corrigir a questão</button>` : ''}
         ${x.status === 'aberto' ? `<button onclick="mudarReporte(${x.id}, 'resolvido', ${x.abertos_da_questao > 1})" class="${BOTAO2}"><i data-lucide="check" class="w-3.5 h-3.5"></i>Marcar resolvido</button>
@@ -367,11 +369,11 @@ async function abaReportes() {
   const op = (v, t) => `<option value="${v}" ${f.status === v ? 'selected' : ''}>${t}</option>`;
   conteudo(`<div class="${CARTAO} space-y-4">
     <div class="flex flex-wrap gap-2 items-center justify-between">
-      <h2 class="font-extrabold">Reportes de erro <span class="text-slate-500 font-semibold">(${r.abertos} abertos)</span></h2>
+      <h2 class="font-extrabold">Questões em análise <span class="text-slate-500 font-semibold">(${r.abertos} abertos)</span></h2>
       <select onchange="filtros.reportes.status = this.value; filtros.reportes.pagina = 0; mostrar('reportes')" class="${CAMPO} !w-auto">
         ${op('aberto', 'Abertos')}${op('resolvido', 'Resolvidos')}${op('descartado', 'Descartados')}${op('todos', 'Todos')}</select>
     </div>
-    <p class="text-xs text-slate-500">Os alunos apontam problemas pelo botão "Reportar erro nesta questão". Corrija a questão e marque o reporte como resolvido.</p>
+    <p class="text-xs text-slate-500">Os alunos põem questões em análise com uma reclamação ou propondo outra resposta. Enquanto houver pedido aberto, a questão aparece para todos com o selo "Em análise". Corrija a questão, escreva uma resposta (opcional) e marque como resolvido; ou descarte se não houver erro.</p>
     <div class="space-y-3">${lista || '<p class="text-sm text-slate-500">Nenhum reporte aqui.</p>'}</div>
     ${paginacao('reportes', r.total, 50)}
   </div>`);
@@ -385,8 +387,10 @@ async function abrirQuestaoReportada(qid) {
   } catch (e) { aviso(e.message, true); }
 }
 async function mudarReporte(id, status, varios) {
-  const todos = varios && status !== 'aberto' && confirm('Esta questão tem outros reportes abertos. Aplicar a todos eles?');
-  await acao(() => api('/admin/reportes/' + id, { method: 'PATCH', body: JSON.stringify({ status, todos_da_questao: todos }) }),
+  const todos = varios && status !== 'aberto' && confirm('Esta questão tem outros pedidos abertos. Aplicar a todos eles (com a mesma resposta)?');
+  const campo = document.getElementById('resp-' + id);
+  const resposta = campo ? campo.value : null;
+  await acao(() => api('/admin/reportes/' + id, { method: 'PATCH', body: JSON.stringify({ status, todos_da_questao: todos, resposta }) }),
     { resolvido: 'Reporte marcado como resolvido.', descartado: 'Reporte descartado.', aberto: 'Reporte reaberto.' }[status]);
   mostrar('reportes');
 }
