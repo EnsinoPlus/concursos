@@ -290,6 +290,7 @@ function renderQuestoes() {
       <div class="flex flex-wrap gap-2">
         <button onclick="revelar()" class="${BOTAO2}" title="Mostra a letra certa em verde nas alternativas"><i data-lucide="eye" class="w-4 h-4"></i> Mostrar resposta</button>
         ${q.comentario ? `<button onclick="document.getElementById('explicacao').classList.toggle('hidden')" class="${BOTAO2}" title="Mostra a fundamentação da questão"><i data-lucide="book-open" class="w-4 h-4"></i> Mostrar explicação</button>` : ''}
+        ${podePorEmAnalise(q) ? `<button onclick="abrirReporteComo('proposta')" class="${BOTAO_ANALISE}" title="Proponha a resposta que você acha certa, com a fundamentação"><i data-lucide="lightbulb" class="w-4 h-4"></i> Discordo do gabarito</button>` : ''}
       </div>
       ${q.comentario ? `<p id="explicacao" class="hidden text-slate-700 dark:text-slate-300">${md(q.comentario)}</p>` : ''}
     </div>`;
@@ -300,7 +301,10 @@ function renderQuestoes() {
     ${filtro}
     <div class="flex items-center justify-between text-xs flex-wrap gap-2">
       <span class="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Questão ${estado.qIdx + 1} de ${lista.length}</span>
-      <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">${MATERIAS[q.materia].nome}</span>
+      <div class="flex items-center gap-2 flex-wrap">
+        ${podePorEmAnalise(q) ? `<button onclick="abrirReporte()" title="Achou erro? Reclame ou proponha uma resposta melhor" class="${BOTAO_ANALISE} py-1"><i data-lucide="search-check" class="w-3.5 h-3.5"></i> Pôr em análise</button>` : ''}
+        <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">${MATERIAS[q.materia].nome}</span>
+      </div>
     </div>
     ${origemQuestao(q)}
     ${seloAnalise(q)}
@@ -430,6 +434,15 @@ function seloAnalise(q) {
     <span><strong>Questão em análise.</strong> Um aluno questionou o gabarito ou o texto desta questão, e a equipe está revisando.</span>
   </div>`;
 }
+const BOTAO_ANALISE = 'toque px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50';
+// Pode pôr em análise: com conta, sem o formulário aberto e sem um pedido seu ainda em análise nesta questão.
+function podePorEmAnalise(q) {
+  if (!usandoAPI || estado.reportando === q.id) return false;
+  const minha = MINHAS_ANALISES[q.id];
+  if (minha) return minha.status !== 'aberto';
+  return !(ler().reportes || {})[q.id];
+}
+function abrirReporteComo(tipo) { estado.tipoAnalise = tipo; abrirReporte(); }
 function situacaoAnalise(a) {
   const nome = { aberto: ['Em análise', 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'], resolvido: ['Analisada: questão corrigida', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'], descartado: ['Analisada: questão mantida', 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'] }[a.status] || [a.status, ''];
   const pedido = a.motivo === 'proposta' ? `Você propôs a letra <strong>${esc(a.letra_proposta || '')}</strong> como resposta.` : `Sua reclamação: ${esc(a.motivo_texto || '')}.`;
@@ -443,16 +456,19 @@ function caixaReporte(q) {
   const minha = MINHAS_ANALISES[q.id];
   const enviados = ler().reportes || {};
   if (estado.reportando !== q.id) {
-    const botao = `<button onclick="abrirReporte()" class="toque text-xs font-semibold text-slate-500 hover:text-amber-600 inline-flex items-center gap-1.5"><i data-lucide="search-check" class="w-3.5 h-3.5"></i> Pôr esta questão em análise</button>`;
-    if (minha) return `<div class="space-y-2">${situacaoAnalise(minha)}${minha.status !== 'aberto' ? `<div class="text-center">${botao}</div>` : ''}</div>`;
-    return `<div class="text-center">${enviados[q.id]
-      ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1.5"><i data-lucide="search-check" class="w-3.5 h-3.5"></i> Você pôs esta questão em análise. Obrigado!</span>`
-      : botao}</div>`;
+    const botao = `<div class="p-3 rounded-xl border border-dashed border-amber-400 dark:border-amber-700 bg-amber-50/60 dark:bg-amber-950/20 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+      <span class="text-center sm:text-left"><strong>Achou erro nesta questão?</strong> Faça uma reclamação ou proponha uma resposta melhor.</span>
+      <button onclick="abrirReporte()" class="${BOTAO_ANALISE} shrink-0"><i data-lucide="search-check" class="w-4 h-4"></i> Pôr esta questão em análise</button>
+    </div>`;
+    if (minha) return `<div class="space-y-2">${situacaoAnalise(minha)}${minha.status !== 'aberto' ? botao : ''}</div>`;
+    return enviados[q.id]
+      ? `<div class="text-center"><span class="text-xs text-slate-500 inline-flex items-center gap-1.5"><i data-lucide="search-check" class="w-3.5 h-3.5"></i> Você pôs esta questão em análise. Obrigado!</span></div>`
+      : botao;
   }
   const proposta = estado.tipoAnalise === 'proposta';
   const aba = (v, t, icone) => `<button type="button" onclick="estado.tipoAnalise = '${v}'; abrir('questoes')" class="flex-1 px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 ${estado.tipoAnalise === v ? 'bg-white dark:bg-slate-900 shadow text-amber-700 dark:text-amber-300' : 'text-slate-600 dark:text-slate-400'}"><i data-lucide="${icone}" class="w-3.5 h-3.5"></i>${t}</button>`;
   const letras = Object.keys(q.alternativas || {});
-  return `<form onsubmit="enviarReporte(event)" class="p-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30 space-y-3 text-sm">
+  return `<form id="form-analise" onsubmit="enviarReporte(event)" class="p-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30 space-y-3 text-sm">
     <strong class="block text-amber-900 dark:text-amber-200">Pôr esta questão em análise</strong>
     <div class="flex gap-1 p-1 rounded-xl bg-amber-100/70 dark:bg-slate-800">${aba('reclamacao', 'Fazer uma reclamação', 'message-square-warning')}${aba('proposta', 'Propor uma resposta melhor', 'lightbulb')}</div>
     ${proposta
@@ -468,7 +484,10 @@ function caixaReporte(q) {
     </div>
   </form>`;
 }
-function abrirReporte() { estado.reportando = questoesFiltradas()[estado.qIdx].id; estado.tipoAnalise = estado.tipoAnalise || 'reclamacao'; abrir('questoes'); }
+function abrirReporte() {
+  estado.reportando = questoesFiltradas()[estado.qIdx].id; estado.tipoAnalise = estado.tipoAnalise || 'reclamacao'; abrir('questoes');
+  setTimeout(() => document.getElementById('form-analise')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+}
 async function enviarReporte(ev) {
   ev.preventDefault();
   const f = ev.target; const qid = estado.reportando;
