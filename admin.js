@@ -769,7 +769,9 @@ async function adicionarAdmin(ev) {
   if (!confirm(`Dar acesso de administrador para ${email}? A pessoa poderá editar questões, alunos e outros administradores.`)) return;
   try {
     const r = await api('/admin/admins', { method: 'POST', body: JSON.stringify({ email }) });
-    aviso(r.situacao === 'admin' ? 'Administrador adicionado.' : 'Convite criado. A pessoa vira administradora no primeiro login.');
+    const sobreEmail = r.ja_estava ? ' (Já estava na lista; nenhum e-mail novo foi enviado.)'
+      : r.email_enviado ? ' Enviamos um e-mail avisando a pessoa.' : ' Não foi possível mandar o e-mail de aviso: avise a pessoa você mesmo.';
+    aviso((r.situacao === 'admin' ? 'Administrador adicionado.' : 'Convite criado. A pessoa vira administradora no primeiro login.') + sobreEmail);
     mostrar('admins');
   } catch (e) { aviso(e.message, true); }
 }

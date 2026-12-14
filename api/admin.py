@@ -617,6 +617,27 @@ class NovoAdmin(BaseModel):
     email: str
 
 
+def _avisar_novo_admin(request: Request, email: str, nome: str | None, ja_tem_conta: bool) -> bool:
+    """E-mail avisando a pessoa que ela virou administradora (ou foi convidada). Falha no envio não desfaz o acesso."""
+    from contas import _enviar_email, _site  # importado aqui: contas e admin dependem de main
+    site = _site(request)
+    if ja_tem_conta:
+        texto = ("Você agora é administrador(a) do Ensino Plus Concursos. Entre na página com este e-mail "
+                 "e abra o painel de administração no botão abaixo.")
+        botao, link = "Abrir o painel", site + "/admin.html"
+    else:
+        texto = ("Você foi convidado(a) para administrar o Ensino Plus Concursos. Crie sua conta com este e-mail: "
+                 "no primeiro acesso você já vira administrador(a) e o painel fica em " + site + "/admin.html")
+        botao, link = "Criar minha conta", site + "/"
+    try:
+        _enviar_email(email, nome, "Você é administrador(a) do Ensino Plus Concursos", "Acesso de administrador liberado",
+                      texto, botao, link, aviso="Se você não esperava este acesso, avise a equipe do Ensino Plus.")
+        return True
+    except Exception as e:  # noqa: BLE001 - o acesso já foi dado; só registra a falha do e-mail
+        print("[admin] aviso ao novo administrador não enviado:", e, flush=True)
+        return False
+
+
 @rota.post("/admins")
 def adicionar_admin(corpo: NovoAdmin, request: Request):
     """Dá acesso de admin pelo e-mail. Se a pessoa ainda não entrou na página,
@@ -625,15 +646,17 @@ def adicionar_admin(corpo: NovoAdmin, request: Request):
     email = corpo.email.strip().lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(400, "E-mail inválido")
-    aluno = consulta("select id from alunos where lower(email) = %s", (email,))
+    aluno = consulta("select id, nome from alunos where lower(email) = %s", (email,))
     if aluno:
-        consulta("insert into admins(id) values(%s) on conflict do nothing returning id", (aluno[0]["id"],))
+        novo = consulta("insert into admins(id) values(%s) on conflict do nothing returning id", (aluno[0]["id"],))
         registrar(adm, "adicionar_admin", email)
-        return {"ok": True, "situacao": "admin"}
-    consulta("insert into admin_convites(email, criado_por) values(%s,%s) on conflict(email) do nothing returning email",
-             (email, adm["id"]))
+        enviado = _avisar_novo_admin(request, email, aluno[0].get("nome"), True) if novo else False
+        return {"ok": True, "situacao": "admin", "email_enviado": enviado, "ja_estava": not novo}
+    novo = consulta("insert into admin_convites(email, criado_por) values(%s,%s) on conflict(email) do nothing returning email",
+                    (email, adm["id"]))
     registrar(adm, "convidar_admin", email)
-    return {"ok": True, "situacao": "convite"}
+    enviado = _avisar_novo_admin(request, email, None, False) if novo else False
+    return {"ok": True, "situacao": "convite", "email_enviado": enviado, "ja_estava": not novo}
 
 
 @rota.delete("/admins/convites/{email}")

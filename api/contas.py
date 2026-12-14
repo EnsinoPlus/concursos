@@ -95,7 +95,8 @@ def _site(request: Request) -> str:
     return (os.environ.get("SITE_URL") or str(request.base_url)).rstrip("/")
 
 
-def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto: str, botao: str, link: str):
+def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto: str, botao: str, link: str,
+                  aviso: str = "Se você não pediu isto, ignore este e-mail."):
     html = f"""<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0f172a">
       <p style="font-weight:bold;color:#4f46e5;margin:0 0 16px">Ensino Plus Concursos</p>
       <h2 style="margin:0 0 12px">{titulo}</h2>
@@ -103,7 +104,7 @@ def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto:
       <p>{texto}</p>
       <p style="margin:24px 0"><a href="{link}" style="background:#4f46e5;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">{botao}</a></p>
       <p style="font-size:12px;color:#64748b">Se o botão não abrir, copie este endereço no navegador:<br>{link}</p>
-      <p style="font-size:12px;color:#64748b">Se você não pediu isto, ignore este e-mail.</p></div>"""
+      <p style="font-size:12px;color:#64748b">{aviso}</p></div>"""
     chave = os.environ.get("BREVO_API_KEY", "").strip()
     if not chave:
         print(f"[conta] (sem BREVO_API_KEY) e-mail para {para}: {assunto} -> {link}", flush=True)
