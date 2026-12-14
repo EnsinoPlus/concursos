@@ -203,7 +203,7 @@ function renderInicio() {
           <h3 class="text-sm font-bold text-slate-900 dark:text-white">${m.nome}</h3>
           <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">${m.desc}</p>
         </div>
-        ${breve ? '<span class="text-[11px] text-slate-500">Depende da integração com IA (próxima etapa).</span>' : `<button onclick="abrir('${m.id}')" class="${BOTAO2} w-full">Abrir</button>`}
+        ${breve ? '<span class="text-[11px] text-slate-500">Estamos preparando este recurso.</span>' : `<button onclick="abrir('${m.id}')" class="${BOTAO2} w-full">Abrir</button>`}
       </div>`;
     };
     const grupo = (g, titulo) => `<div class="space-y-3"><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">${titulo}</h3><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">${MODULOS.filter(m => m.grupo === g).map(card).join('')}</div></div>`;
@@ -788,6 +788,7 @@ function atualizarContadorRedacao() {
   document.getElementById('red-contador').textContent = `${palavras} ${palavras === 1 ? 'palavra' : 'palavras'} • cerca de ${linhasAprox} ${linhasAprox === 1 ? 'linha' : 'linhas'} de folha de prova (≈70 caracteres por linha)`;
   const marcados = document.querySelectorAll('[data-crit]:checked').length;
   const res = document.getElementById('red-resultado');
+  if (!palavras && !marcados) { res.textContent = 'Escreva seu texto e, ao terminar, marque os critérios acima.'; res.className = 'text-xs font-bold pt-1 text-slate-500'; return; }
   res.textContent = marcados === CRITERIOS_REDACAO.length ? 'Todos os critérios conferidos. Bom trabalho!' : `${marcados} de ${CRITERIOS_REDACAO.length} critérios conferidos. Revise os itens desmarcados.`;
   res.className = 'text-xs font-bold pt-1 ' + (marcados === CRITERIOS_REDACAO.length ? 'text-emerald-600' : 'text-amber-600');
 }

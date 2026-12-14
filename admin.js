@@ -369,7 +369,7 @@ async function abaReportes() {
   const op = (v, t) => `<option value="${v}" ${f.status === v ? 'selected' : ''}>${t}</option>`;
   conteudo(`<div class="${CARTAO} space-y-4">
     <div class="flex flex-wrap gap-2 items-center justify-between">
-      <h2 class="font-extrabold">Questões em análise <span class="text-slate-500 font-semibold">(${r.abertos} abertos)</span></h2>
+      <h2 class="font-extrabold">Questões em análise <span class="text-slate-500 font-semibold">(${r.abertos} ${r.abertos === 1 ? 'aberto' : 'abertos'})</span></h2>
       <select onchange="filtros.reportes.status = this.value; filtros.reportes.pagina = 0; mostrar('reportes')" class="${CAMPO} !w-auto">
         ${op('aberto', 'Abertos')}${op('resolvido', 'Resolvidos')}${op('descartado', 'Descartados')}${op('todos', 'Todos')}</select>
     </div>
