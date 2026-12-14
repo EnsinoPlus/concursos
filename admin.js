@@ -195,6 +195,7 @@ function camposAluno(a, novo) {
     <label class="text-xs font-bold block">Estado<select name="uf" class="${CAMPO} mt-1"><option value="">—</option>${UFS_ADM.map(u => `<option ${u === a.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
     <label class="text-xs font-bold block sm:col-span-2">Concurso que está estudando<input name="concurso_alvo" maxlength="120" value="${esc(a.concurso_alvo || '')}" class="${CAMPO} mt-1"></label>
     <label class="text-xs font-bold block sm:col-span-2">Observação interna <span class="font-normal text-slate-500">(só a equipe vê)</span><textarea name="observacao" rows="2" maxlength="500" class="${CAMPO} mt-1" placeholder="Ex.: pagou por PIX em 18/11">${esc(a.observacao || '')}</textarea></label>
+    ${novo ? `<label class="sm:col-span-2 flex items-start gap-2 text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700"><input name="tornar_admin" type="checkbox" class="mt-0.5"><span><strong>Dar acesso de administrador</strong><br><span class="text-slate-500">Deixe desmarcado para cadastrar só como aluno. Marcado, a pessoa também poderá editar questões, alunos e outros administradores.</span></span></label>` : ''}
   </div>`;
 }
 function dadosDoForm(f) {
@@ -227,9 +228,19 @@ async function salvarEdicaoAluno(ev, id) {
 async function salvarNovoAluno(ev) {
   ev.preventDefault();
   const f = ev.target;
+  const email = f.email.value.trim();
+  const comoAdmin = f.tornar_admin && f.tornar_admin.checked;
+  if (comoAdmin && !confirm(`Cadastrar ${email} e dar acesso de administrador? A pessoa poderá editar questões, alunos e outros administradores.`)) return;
   try {
-    await api('/admin/alunos', { method: 'POST', body: JSON.stringify({ email: f.email.value, ...dadosDoForm(f) }) });
-    fecharModal(); aviso('Aluno cadastrado. Os dados valem no primeiro login dele.'); mostrar('alunos');
+    await api('/admin/alunos', { method: 'POST', body: JSON.stringify({ email, ...dadosDoForm(f) }) });
+    let msg = 'Aluno cadastrado. Os dados valem no primeiro login dele.';
+    if (comoAdmin) {
+      try {
+        const r = await api('/admin/admins', { method: 'POST', body: JSON.stringify({ email }) });
+        msg += r.email_enviado ? ' Também virou administrador; enviamos um e-mail avisando.' : ' Também virou administrador (o e-mail de aviso não saiu: avise a pessoa).';
+      } catch (e) { msg += ' Mas não foi possível dar o acesso de administrador: ' + e.message; }
+    }
+    fecharModal(); aviso(msg); mostrar('alunos');
   } catch (e) { aviso(e.message, true); }
 }
 async function cancelarPre(email) {
@@ -754,7 +765,7 @@ async function abaAdmins() {
   conteudo(`<div class="space-y-4">
     <form onsubmit="adicionarAdmin(event)" class="${CARTAO} space-y-3">
       <h2 class="font-extrabold">Adicionar administrador</h2>
-      <p class="text-xs text-slate-600 dark:text-slate-400">Digite o e-mail com que a pessoa entra na página. Se ela já entrou na página, vira administradora na hora. Se ainda não entrou, fica como convite e vira administradora no primeiro login.</p>
+      <p class="text-xs text-slate-600 dark:text-slate-400">Digite o e-mail com que a pessoa entra na página. Se ela já entrou na página, vira administradora na hora. Se ainda não entrou, fica como convite e vira administradora no primeiro login. Para cadastrar alguém <strong>sem</strong> acesso de administrador, use <strong>Alunos &gt; Adicionar aluno</strong>.</p>
       <div class="flex flex-wrap gap-2"><input name="email" type="email" required placeholder="email@exemplo.com" class="${CAMPO} !w-72"><button class="${BOTAO}"><i data-lucide="user-plus" class="w-4 h-4"></i>Adicionar</button></div>
     </form>
     <div class="${CARTAO} space-y-3"><h2 class="font-extrabold">Administradores <span class="text-slate-500 font-semibold">(${r.admins.length})</span></h2>
