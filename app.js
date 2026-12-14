@@ -60,7 +60,8 @@ const COR = {
   amber: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
   rose: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
   violet: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
-  cyan: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300'
+  cyan: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
+  orange: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
 };
 const CARTAO = 'bg-white dark:bg-[#111625] rounded-2xl p-6 border border-slate-300 dark:border-slate-800 shadow-sm';
 const BOTAO = 'px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md inline-flex items-center justify-center gap-2 transition-colors';
@@ -159,7 +160,8 @@ const AREA_FOCO = 'trabalhista';   // área em destaque na página inicial
 function cartaoFoco(x) {
   const sel = x.id === estado.areaId;
   const especificas = x.materias.filter(m => MATERIAS[m] && !MATERIAS_COMUNS.includes(m));
-  const total = especificas.reduce((t, m) => t + totalDaMateria(m), 0);
+  const comuns = MATERIAS_COMUNS.filter(m => MATERIAS[m]);
+  const total = [...comuns, ...especificas].reduce((t, m) => t + totalDaMateria(m), 0);
   return `<div class="rounded-2xl border-2 border-indigo-500 bg-white dark:bg-[#111625] p-5 sm:p-6 space-y-4 shadow-sm">
     <div class="flex items-start gap-3">
       <span class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${COR[x.cor] || COR.indigo}"><i data-lucide="${x.icone}" class="w-5 h-5"></i></span>
@@ -171,7 +173,7 @@ function cartaoFoco(x) {
     </div>
     <div class="flex flex-wrap gap-1.5">${especificas.map(m => `<span class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">${MATERIAS[m].nome}</span>`).join('')}</div>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      ${total ? `<p class="text-sm"><strong>${total.toLocaleString('pt-BR')} questões</strong> dessas matérias</p>` : '<span></span>'}
+      ${total ? `<p class="text-sm"><strong>${total.toLocaleString('pt-BR')} questões</strong> nessas matérias e nas básicas</p>` : '<span></span>'}
       <button onclick="escolherArea('${x.id}')" class="${BOTAO} w-full sm:w-auto">${sel ? 'Ir para a mesa de estudos' : 'Estudar esta área'}</button>
     </div>
   </div>`;
@@ -215,7 +217,6 @@ function renderInicio() {
       <span class="inline-block text-[11px] font-bold uppercase tracking-wider bg-white/15 px-2.5 py-1 rounded-xl">TRT • TST • MPT • Auditoria-Fiscal do Trabalho</span>
       <h1 class="text-2xl sm:text-3xl font-extrabold mt-4 leading-tight">Sua sala de estudos para concursos trabalhistas</h1>
       <p class="text-sm text-indigo-100 mt-2 max-w-2xl">Treine Direito do Trabalho, Processo do Trabalho e as outras matérias que esses concursos cobram. Vai prestar outro concurso? As demais áreas também estão aqui.</p>
-      ${a ? `<p class="text-xs text-indigo-200 mt-4">Área atual: <strong class="text-white">${a.nome}</strong> • ${materiasDaArea().length} matérias no seu plano</p>` : ''}
     </div>
     <div id="bloco-areas" class="space-y-3 scroll-mt-24">
       <h2 class="text-sm font-bold text-slate-900 dark:text-white">1. Qual é a sua área?</h2>
@@ -868,8 +869,8 @@ function copiarRecurso() {
 // ---------- LATERAL (GUIA E CARTÃO DE RESPOSTAS) ----------
 const GUIAS = {
   planos: ['Compare o plano mensal e o anual.', 'O anual sai mais barato por mês.', 'No mensal, cancele a renovação quando quiser.'],
-  inicio: ['Escolha a sua área (por exemplo, Trabalhista).', 'A sala monta seu plano: matérias básicas + matérias da área.', 'Abra um módulo e comece pelo Caderno de Questões.'],
-  questoes: ['Escolha a matéria no filtro (ou deixe "Todas").', 'Marque uma alternativa e clique em Confirmar.', 'Errou? Use "Mostrar resposta" para ver a letra certa.', 'Depois de responder, leia os comentários dos alunos e deixe o seu.', 'Use o ícone de risco para eliminar alternativas.', '"Salvar como flashcard" leva a questão para sua revisão.'],
+  inicio: ['Escolha a sua área (por exemplo, Trabalhista).', 'A sala separa suas matérias: as básicas + as da área.', 'Abra um módulo e comece pelo Caderno de Questões.'],
+  questoes: ['Escolha a matéria no filtro (ou deixe "Todas da minha área").', 'Marque uma alternativa e clique em Confirmar.', 'Errou? Use "Mostrar resposta" para ver a letra certa.', 'Depois de responder, leia os comentários dos alunos e deixe o seu.', 'Use o ícone de risco para eliminar alternativas.', '"Salvar como flashcard" leva a questão para sua revisão.'],
   flashcards: ['Leia a frente e tente lembrar a resposta.', 'Clique no cartão para virar.', 'Avalie sua lembrança: o cartão volta amanhã, em 3 ou em 7 dias.'],
   redacao: ['Digite o tema e escreva seu texto.', 'Acompanhe palavras e linhas no contador.', 'Marque a autoavaliação antes de dar o texto por terminado.'],
   edital: ['Abra cada matéria e marque os tópicos que já estudou.', 'A barra mostra quanto do conteúdo você já cobriu.', 'Confira sempre o edital oficial do seu concurso.'],
@@ -901,7 +902,7 @@ function renderLateral() {
   const a = area();
   if (a) {
     html += `<div class="${CARTAO} !p-5 space-y-2">
-      <h3 class="font-bold text-xs uppercase tracking-wider">Seu plano • ${a.nome}</h3>
+      <h3 class="font-bold text-xs uppercase tracking-wider">Suas matérias • ${a.nome}</h3>
       <p class="text-[11px] text-slate-600 dark:text-slate-400">Cargos comuns: ${a.cargos.join('; ')}.</p>
       <div class="flex flex-wrap gap-1.5 pt-1">${materiasDaArea().map(m => `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-md ${MATERIAS[m].comum ? 'bg-slate-100 dark:bg-slate-800' : COR[a.cor]}">${MATERIAS[m].nome}</span>`).join('')}</div>
     </div>`;

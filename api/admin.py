@@ -449,7 +449,7 @@ def apagar_materia(mid: str, request: Request):
 
 
 # ---------- áreas ----------
-CORES = {"blue", "indigo", "slate", "emerald", "amber", "rose", "violet", "cyan"}
+CORES = {"blue", "indigo", "slate", "emerald", "amber", "rose", "violet", "cyan", "orange"}
 
 
 class AreaDados(BaseModel):
