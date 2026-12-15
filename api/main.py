@@ -50,7 +50,7 @@ _acessos: dict[str, deque] = defaultdict(deque)
 
 @app.middleware("http")
 async def limitar(request: Request, call_next):
-    if request.url.path == "/api/asaas/aviso":   # avisos de pagamento chegam em rajada e têm senha própria
+    if request.url.path == "/api/asaas/aviso" or request.url.path == "/mcp":   # avisos do Asaas têm senha própria; o MCP limita por conta
         return await call_next(request)
     ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
     agora = time.time()
@@ -384,6 +384,16 @@ try:
     _preparar_comentarios()
 except Exception as _e:
     print("Aviso: tabelas de comentários não preparadas agora:", _e)
+
+
+# Conector MCP (mcp.py): o aluno estuda pelo Claude ou outra IA. As tabelas são criadas na partida.
+from mcp import rota as _rota_mcp, preparar_tabelas as _preparar_mcp  # noqa: E402
+
+app.include_router(_rota_mcp)
+try:
+    _preparar_mcp()
+except Exception as _e:
+    print("Aviso: tabelas do MCP não preparadas agora:", _e)
 
 
 # ---------- Site (página dos alunos e administração) servido pela própria API ----------

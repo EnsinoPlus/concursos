@@ -11,7 +11,7 @@ async function apiPerfil(caminho, opcoes = {}) {
   return corpo;
 }
 async function carregarPerfil() {
-  try { perfil = await apiPerfil(''); mostrarUsuario(); } catch (e) { console.warn('Perfil indisponível:', e.message); }
+  try { perfil = await apiPerfil(''); mostrarUsuario(); if (estado.modulo === 'inicio' && estadoConteudo === 'ok') abrir('inicio'); } catch (e) { console.warn('Perfil indisponível:', e.message); }
 }
 function iniciais(nome) {
   return (nome || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || '?';
@@ -21,7 +21,7 @@ function avatar(tamanho) {
   const cls = tamanho === 'g' ? 'w-24 h-24 text-2xl' : 'w-8 h-8 text-[11px]';
   return perfil && perfil.foto
     ? `<img src="${perfil.foto}" alt="Foto de perfil" class="${cls} rounded-full object-cover border border-slate-300 dark:border-slate-700">`
-    : `<span class="${cls} rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center">${esc(iniciais(nome))}</span>`;
+    : `<span class="${cls} rounded-full bg-yellow-400 text-indigo-950 font-bold flex items-center justify-center ring-2 ring-white/70 dark:ring-transparent">${esc(iniciais(nome))}</span>`;
 }
 
 function renderPerfil() {

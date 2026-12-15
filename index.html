@@ -15,9 +15,9 @@
   <link rel="icon" href="icone-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#4f46e5">
-  <link rel="stylesheet" href="fontes.css?v=20261215a">
-  <link rel="stylesheet" href="estilo.css?v=20261215a">
+  <meta name="theme-color" content="#1d3fd6">
+  <link rel="stylesheet" href="fontes.css?v=20261216j">
+  <link rel="stylesheet" href="estilo.css?v=20261216j">
   <script src="vendor/lucide.min.js"></script>
   <script>
     // Aplica o tema salvo antes de desenhar a página (evita "piscar")
@@ -35,33 +35,33 @@
     .dark .marca-numero { background: #312e81; color: #c7d2fe; }
   </style>
 </head>
-<body class="bg-[#eaedf2] dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 font-sans min-h-screen flex flex-col antialiased transition-colors duration-200">
+<body class="fundo text-slate-900 dark:text-slate-100 font-sans min-h-screen flex flex-col antialiased transition-colors duration-200">
 
   <!-- CABEÇALHO -->
-  <header class="bg-white dark:bg-[#0f1422] border-b border-slate-300 dark:border-slate-800 sticky top-0 z-50 shadow-sm">
+  <header class="bg-indigo-600 dark:bg-slate-950/85 backdrop-blur-md border-b border-indigo-700 dark:border-slate-800 sticky top-0 z-50 shadow-lg shadow-indigo-900/10">
     <div class="max-w-[1400px] mx-auto px-4 sm:px-6 py-2 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2">
       <button onclick="abrir('inicio')" class="flex items-center gap-2.5 text-left hover:opacity-80 shrink-0">
-        <svg viewBox="0 0 64 64" class="w-9 h-9 shrink-0" aria-hidden="true"><path class="fill-indigo-600 dark:fill-indigo-500" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path class="fill-indigo-500 dark:fill-indigo-400" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/><path d="M39 8H53V47L46 40.5L39 47Z" fill="#f97316"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#fff"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#fff"/></svg>
+        <svg viewBox="0 0 64 64" class="w-9 h-9 shrink-0" aria-hidden="true"><path class="fill-white dark:fill-indigo-400" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path class="fill-indigo-200 dark:fill-indigo-300" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/><path d="M39 8H53V47L46 40.5L39 47Z" fill="#facc15"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#1d3fd6"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#1d3fd6"/></svg>
         <div class="hidden sm:block">
-          <span class="font-bold text-sm text-slate-900 dark:text-white tracking-tight">Ensino Plus</span>
-          <span class="text-[10px] block text-indigo-600 dark:text-indigo-400 font-bold -mt-0.5">CONCURSOS</span>
+          <span class="font-bold text-sm text-white tracking-tight">Ensino Plus</span>
+          <span class="text-[10px] block text-yellow-300 font-bold -mt-0.5 tracking-wider">CONCURSOS</span>
         </div>
       </button>
 
-      <button onclick="abrir('inicio', true)" id="btn-area" class="order-last sm:order-none w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900">
+      <button onclick="abrir('inicio', true)" id="btn-area" class="order-last sm:order-none w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-white/15 dark:bg-indigo-950/60 hover:bg-white/25 dark:hover:bg-indigo-900/60 text-white dark:text-indigo-200 border border-white/25 dark:border-indigo-900">
         <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
         <span id="label-area" class="truncate">Escolha sua área</span>
         <i data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0"></i>
       </button>
 
       <div class="flex items-center gap-2 shrink-0">
-        <button onclick="abrir('planos')" title="Planos e preços" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900 hover:opacity-80"><i data-lucide="crown" class="w-4 h-4"></i><span class="hidden sm:inline">Planos</span></button>
-        <div id="caixa-cronometro" class="hidden md:flex items-center gap-2 bg-slate-200/80 dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700" title="Tempo de estudo nesta sessão" style="display:none">
-          <i data-lucide="timer" class="w-4 h-4 text-slate-600 dark:text-slate-400"></i>
+        <button onclick="abrir('planos')" title="Planos e preços" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-indigo-950 border border-yellow-300 hover:bg-yellow-300"><i data-lucide="crown" class="w-4 h-4"></i><span class="hidden sm:inline">Planos</span></button>
+        <div id="caixa-cronometro" class="hidden md:flex items-center gap-2 bg-white/15 dark:bg-slate-800 text-white dark:text-slate-100 px-3 py-1.5 rounded-xl border border-white/25 dark:border-slate-700" title="Tempo de estudo nesta sessão" style="display:none">
+          <i data-lucide="timer" class="w-4 h-4 text-indigo-100 dark:text-slate-400"></i>
           <span class="font-mono text-xs font-bold" id="cronometro">00:00:00</span>
-          <button onclick="alternarCronometro()" id="btn-cronometro" class="text-[10px] uppercase font-bold text-indigo-600 dark:text-indigo-400 ml-1">Pausar</button>
+          <button onclick="alternarCronometro()" id="btn-cronometro" class="text-[10px] uppercase font-bold text-yellow-300 ml-1">Pausar</button>
         </div>
-        <button onclick="alternarTema()" title="Alternar modo claro e escuro" class="p-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-amber-400 hover:bg-slate-300 dark:hover:bg-slate-700">
+        <button onclick="alternarTema()" title="Alternar modo claro e escuro" class="p-2 rounded-xl bg-white/15 dark:bg-slate-800 border border-white/25 dark:border-slate-700 text-yellow-300 hover:bg-white/25 dark:hover:bg-slate-700">
           <i data-lucide="moon" id="icone-tema" class="w-4 h-4"></i>
         </button>
         <div id="usuario-area" class="flex items-center gap-2"></div>
@@ -82,11 +82,12 @@
     Ensino Plus Concursos • Seu progresso fica salvo na sua conta.
   </footer>
 
-  <script src="senha.js?v=20261215a"></script>
-  <script src="app.js?v=20261215a"></script>
-  <script src="auth.js?v=20261215a"></script>
-  <script src="perfil.js?v=20261215a"></script>
-  <script src="planos.js?v=20261215a"></script>
-  <script src="sync.js?v=20261215a"></script>
+  <script src="senha.js?v=20261216j"></script>
+  <script src="app.js?v=20261216j"></script>
+  <script src="trilha.js?v=20261216j"></script>
+  <script src="auth.js?v=20261216j"></script>
+  <script src="perfil.js?v=20261216j"></script>
+  <script src="planos.js?v=20261216j"></script>
+  <script src="sync.js?v=20261216j"></script>
 </body>
 </html>

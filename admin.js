@@ -10,7 +10,7 @@ let MATERIAS = [];
 let aba = 'resumo';
 const filtros = { alunos: { busca: '', pagina: 0 }, questoes: { materia: '', busca: '', revisada: '', pagina: 0 }, cards: { materia: '' }, reportes: { status: 'aberto', pagina: 0 }, comentarios: { status: 'todos', pagina: 0 } };
 
-const CARTAO = 'bg-white dark:bg-[#111625] rounded-2xl p-5 border border-slate-300 dark:border-slate-800 shadow-sm';
+const CARTAO = 'bg-white/90 dark:bg-slate-900/90 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none';
 const BOTAO = 'px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs inline-flex items-center gap-1.5';
 const BOTAO2 = 'px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-xs inline-flex items-center gap-1.5';
 const BOTAO_PERIGO = 'px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900 font-bold text-xs inline-flex items-center gap-1.5';

@@ -15,7 +15,7 @@ from perfil import _aluno
 
 rota = APIRouter(prefix="/api/progresso")
 CHAVES = {"areaId": str, "respostas": dict, "dias": list, "srs": dict, "cardsCriados": list,
-          "edital": dict, "editalAbertos": dict, "redacao": dict}
+          "edital": dict, "editalAbertos": dict, "redacao": dict, "cronograma": dict, "diario": dict}
 MAX_BYTES = 600_000
 
 

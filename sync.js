@@ -3,7 +3,7 @@
 // O navegador continua guardando uma cópia local; a cópia do banco acompanha o aluno
 // em qualquer aparelho. Carregue depois de app.js e auth.js.
 // =====================================================================
-const CHAVES_SYNC = ['areaId', 'respostas', 'dias', 'srs', 'cardsCriados', 'edital', 'editalAbertos', 'redacao'];
+const CHAVES_SYNC = ['areaId', 'respostas', 'dias', 'srs', 'cardsCriados', 'edital', 'editalAbertos', 'redacao', 'cronograma', 'diario'];
 function cargaSync(d) {
   const o = {};
   CHAVES_SYNC.forEach(k => { if (d[k] !== undefined && d[k] !== null) o[k] = d[k]; });
@@ -50,6 +50,22 @@ async function enviarProgresso(ultimaChance) {
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') enviarProgresso(true); });
 addEventListener('pagehide', () => enviarProgresso(true));
 
+// Ao voltar para a página (outra aba, outro aplicativo ou o Claude pelo conector MCP), confere se o banco tem
+// progresso mais novo e adota. Só quando não há mudança local esperando envio, para não perder nada daqui.
+let ultimaConferencia = 0;
+async function conferirProgressoRemoto() {
+  if (!sincronizado || !tokenAtual || pendenteSync || Date.now() - ultimaConferencia < 10000) return;
+  ultimaConferencia = Date.now();
+  try {
+    const r = await fetch(API + '/progresso', { headers: { Authorization: 'Bearer ' + tokenAtual } });
+    if (!r.ok) return;
+    const remoto = (await r.json()).dados;
+    if (remoto && !pendenteSync && (remoto._t || 0) > (ler()._t || 0)) adotarProgresso(remoto, 'Seu progresso foi atualizado com o que você fez em outro lugar.');
+  } catch (e) {}
+}
+addEventListener('focus', conferirProgressoRemoto);
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') conferirProgressoRemoto(); });
+
 // Troca o progresso local pelo do banco.
 function adotarProgresso(remoto, aviso) {
   const antigo = ler();
@@ -81,6 +97,8 @@ function mesclarLegado(l, r) {
   m.editalAbertos = { ...(r.editalAbertos || {}), ...(l.editalAbertos || {}) };
   const tl = ((l.redacao || {}).texto || '').length, tr = ((r.redacao || {}).texto || '').length;
   if (tl || tr) m.redacao = tl >= tr ? l.redacao : r.redacao;
+  if (l.cronograma || r.cronograma) m.cronograma = l.cronograma || r.cronograma;
+  if (l.diario || r.diario) m.diario = { ...(r.diario || {}), ...(l.diario || {}) };
   return m;
 }
 

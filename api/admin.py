@@ -622,7 +622,7 @@ def _passos_email(passos: list[str]) -> str:
     """Lista numerada no visual do e-mail (círculo com o número + texto)."""
     linhas = "".join(
         f'''<tr><td style="width:30px;vertical-align:top;padding:0 0 12px">
-          <div style="width:24px;height:24px;line-height:24px;border-radius:12px;background:#eef2ff;color:#4338ca;font-weight:bold;font-size:12px;text-align:center">{n}</div></td>
+          <div style="width:24px;height:24px;line-height:24px;border-radius:12px;background:#facc15;color:#0f1a45;font-weight:bold;font-size:12px;text-align:center">{n}</div></td>
           <td style="vertical-align:top;padding:2px 0 12px;font-size:14px;line-height:1.5;color:#334155">{p}</td></tr>'''
         for n, p in enumerate(passos, 1))
     return f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 8px">{linhas}</table>'''
@@ -635,7 +635,7 @@ def _avisar_novo_admin(request: Request, email: str, nome: str | None, ja_tem_co
     painel = site + "/admin.html"
     email_html = html.escape(email)
     pode = ("""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 4px">
-      <tr><td style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.6;color:#334155">
+      <tr><td style="background:#eef2ff;border:1px solid #dbe2ff;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.6;color:#334155">
         <strong style="color:#0f172a">No painel você pode:</strong><br>
         • cadastrar e editar questões, flashcards, matérias e áreas;<br>
         • responder às questões que os alunos põem em análise;<br>
@@ -652,7 +652,7 @@ def _avisar_novo_admin(request: Request, email: str, nome: str | None, ja_tem_co
         passos = [f"Clique em <strong>Criar minha conta</strong> e cadastre-se com o e-mail <strong>{email_html}</strong>.",
                   "Confirme seu e-mail pelo link que vamos enviar em seguida.",
                   f"Pronto: o botão <strong>Admin</strong> aparece no topo da página. O painel também fica em "
-                  f'<a href="{painel}" style="color:#4f46e5">{html.escape(painel)}</a>.']
+                  f'<a href="{painel}" style="color:#1d3fd6">{html.escape(painel)}</a>.']
         botao, link = "Criar minha conta", site + "/"
     try:
         _enviar_email(email, nome, "Você é administrador(a) do Ensino Plus Concursos", "Seu acesso de administrador está pronto",

@@ -63,22 +63,23 @@ const COR = {
   cyan: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
   orange: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
 };
-const CARTAO = 'bg-white dark:bg-[#111625] rounded-2xl p-6 border border-slate-300 dark:border-slate-800 shadow-sm';
-const BOTAO = 'px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md inline-flex items-center justify-center gap-2 transition-colors';
+const CARTAO = 'bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none';
+const BOTAO = 'px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-bold text-xs shadow-lg shadow-yellow-500/25 inline-flex items-center justify-center gap-2 transition-colors';
 const BOTAO2 = 'px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors';
 
 // ---------- MÓDULOS ----------
 const MODULOS = [
-  { id: 'questoes', nome: 'Caderno de Questões', icone: 'check-square', grupo: 'pratica', desc: 'Questões da sua área e das matérias básicas, com comentários dos alunos e cartão de respostas.' },
-  { id: 'flashcards', nome: 'Flashcards de Revisão', icone: 'layers', grupo: 'pratica', desc: 'Cartões de memorização que voltam na hora certa conforme sua avaliação.' },
-  { id: 'redacao', nome: 'Redação e Discursiva', icone: 'pen-line', grupo: 'pratica', desc: 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.' },
-  { id: 'edital', nome: 'Edital Verticalizado', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
-  { id: 'simulado', nome: 'Diagnóstico de Pontos Fracos', icone: 'activity', grupo: 'estrategia', desc: 'Seu aproveitamento por matéria e um atalho para treinar o que está mais fraco.' },
-  { id: 'desempenho', nome: 'Meu Desempenho', icone: 'trophy', grupo: 'estrategia', desc: 'Questões respondidas, acertos e sequência de dias estudando.' },
-  { id: 'pegadinhas', nome: 'Marcador de Pegadinhas', icone: 'search-check', grupo: 'estrategia', desc: 'Cole qualquer texto de estudo e veja destacadas as palavras que as bancas usam para enganar.' },
-  { id: 'recursos', nome: 'Modelo de Recurso', icone: 'file-text', grupo: 'estrategia', desc: 'Monte o texto do recurso contra o gabarito preliminar a partir dos seus argumentos.' },
-  { id: 'tutor', nome: 'Tutor com IA', icone: 'message-circle', grupo: 'breve', desc: 'Conversa com perguntas e correções em tempo real.' },
-  { id: 'podcast', nome: 'Resumos em Áudio', icone: 'headphones', grupo: 'breve', desc: 'Resumos narrados para ouvir no trânsito ou na academia.' }
+  { id: 'questoes', cor: 'indigo', nome: 'Caderno de Questões', icone: 'check-square', grupo: 'pratica', desc: 'Questões da sua área e das matérias básicas, com comentários dos alunos e cartão de respostas.' },
+  { id: 'flashcards', cor: 'emerald', nome: 'Flashcards de Revisão', icone: 'layers', grupo: 'pratica', desc: 'Cartões de memorização que voltam na hora certa conforme sua avaliação.' },
+  { id: 'redacao', cor: 'orange', nome: 'Redação e Discursiva', icone: 'pen-line', grupo: 'pratica', desc: 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.' },
+  { id: 'cronograma', cor: 'indigo', nome: 'Meu Cronograma', icone: 'calendar-days', grupo: 'estrategia', desc: 'Informe a data da prova, as horas por dia e os dias da semana: o site monta sua trilha de estudos.' },
+  { id: 'edital', cor: 'blue', nome: 'Edital Verticalizado', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
+  { id: 'simulado', cor: 'rose', nome: 'Diagnóstico de Pontos Fracos', icone: 'activity', grupo: 'estrategia', desc: 'Seu aproveitamento por matéria e um atalho para treinar o que está mais fraco.' },
+  { id: 'desempenho', cor: 'amber', nome: 'Meu Desempenho', icone: 'trophy', grupo: 'estrategia', desc: 'Questões respondidas, acertos e sequência de dias estudando.' },
+  { id: 'pegadinhas', cor: 'violet', nome: 'Marcador de Pegadinhas', icone: 'search-check', grupo: 'estrategia', desc: 'Cole qualquer texto de estudo e veja destacadas as palavras que as bancas usam para enganar.' },
+  { id: 'recursos', cor: 'cyan', nome: 'Modelo de Recurso', icone: 'file-text', grupo: 'estrategia', desc: 'Monte o texto do recurso contra o gabarito preliminar a partir dos seus argumentos.' },
+  { id: 'tutor', cor: 'slate', nome: 'Tutor com IA', icone: 'message-circle', grupo: 'breve', desc: 'Conversa com perguntas e correções em tempo real.' },
+  { id: 'podcast', cor: 'slate', nome: 'Resumos em Áudio', icone: 'headphones', grupo: 'breve', desc: 'Resumos narrados para ouvir no trânsito ou na academia.' }
 ];
 
 // ---------- TESTE GRÁTIS E PLANO ----------
@@ -118,7 +119,7 @@ function abrir(modulo, rolarParaAreas) {
   estado.modulo = modulo;
   const render = {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
-    edital: renderEdital, simulado: renderSimulado, desempenho: renderDesempenho, pegadinhas: renderPegadinhas, recursos: renderRecursos,
+    cronograma: () => renderCronograma(), edital: renderEdital, simulado: renderSimulado, desempenho: renderDesempenho, pegadinhas: renderPegadinhas, recursos: renderRecursos,
     perfil: () => renderPerfil(),
     planos: () => renderPlanos()
   }[modulo] || renderInicio;
@@ -162,11 +163,11 @@ function cartaoFoco(x) {
   const especificas = x.materias.filter(m => MATERIAS[m] && !MATERIAS_COMUNS.includes(m));
   const comuns = MATERIAS_COMUNS.filter(m => MATERIAS[m]);
   const total = [...comuns, ...especificas].reduce((t, m) => t + totalDaMateria(m), 0);
-  return `<div class="rounded-2xl border-2 border-indigo-500 bg-white dark:bg-[#111625] p-5 sm:p-6 space-y-4 shadow-sm">
+  return `<div class="rounded-2xl border-2 ${sel ? 'border-indigo-600 dark:border-yellow-400' : 'border-indigo-500/60'} bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6 space-y-4 shadow-sm">
     <div class="flex items-start gap-3">
       <span class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${COR[x.cor] || COR.indigo}"><i data-lucide="${x.icone}" class="w-5 h-5"></i></span>
       <div class="min-w-0">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">${sel ? 'Sua área' : 'Nosso foco'}</span>
+        <span class="text-[11px] font-bold uppercase tracking-wider ${sel ? 'text-indigo-600 dark:text-yellow-300' : 'text-indigo-600 dark:text-indigo-400'}">${sel ? 'Sua área' : 'Nosso foco'}</span>
         <h3 class="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">Área ${x.nome}</h3>
         <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">${x.descricao}</p>
       </div>
@@ -178,56 +179,113 @@ function cartaoFoco(x) {
     </div>
   </div>`;
 }
+function saudacao() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+function primeiroNome() {
+  const n = (typeof perfil !== 'undefined' && perfil && perfil.nome) || (typeof usuario !== 'undefined' && usuario && usuario.nome) || '';
+  const p = n.trim().split(/\s+/)[0] || '';
+  return p ? p.charAt(0).toLocaleUpperCase('pt-BR') + p.slice(1).toLocaleLowerCase('pt-BR') : '';
+}
+function resumoProgresso() {
+  const porMateria = estatisticas();
+  let total = 0, acertos = 0;
+  Object.values(porMateria).forEach(s => { total += s.total; acertos += s.acertos; });
+  return { total, pct: total ? Math.round(acertos / total * 100) : null, dias: sequenciaDias(), cards: pendentes().length };
+}
+function numeroDestaque(valor, rotulo, cor, corRotulo = 'text-slate-500 dark:text-slate-400') {
+  return `<div class="min-w-0"><p class="text-2xl font-extrabold tracking-tight ${cor}">${valor}</p><p class="text-[11px] ${corRotulo}">${rotulo}</p></div>`;
+}
 function renderInicio() {
   const a = area();
   const foco = AREAS.find(x => x.id === AREA_FOCO);
   const cardsArea = AREAS.filter(x => x !== foco).map(x => {
     const sel = x.id === estado.areaId;
-    return `<button onclick="escolherArea('${x.id}')" class="text-left p-4 rounded-2xl border transition-all ${sel ? 'border-indigo-500 ring-2 ring-indigo-300 dark:ring-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30' : 'border-slate-300 dark:border-slate-800 bg-white dark:bg-[#111625] hover:border-indigo-400'}">
+    return `<button onclick="escolherArea('${x.id}')" class="cartao-clicavel text-left p-4 rounded-2xl border ${sel ? 'border-indigo-600 dark:border-yellow-400 ring-2 ring-indigo-200 dark:ring-yellow-400/30 bg-indigo-50/80 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90'}">
       <div class="flex items-center gap-2.5">
-        <span class="w-9 h-9 rounded-xl flex items-center justify-center ${COR[x.cor]}"><i data-lucide="${x.icone}" class="w-4 h-4"></i></span>
+        <span class="w-9 h-9 rounded-xl flex items-center justify-center ${COR[x.cor] || COR.indigo}"><i data-lucide="${x.icone}" class="w-4 h-4"></i></span>
         <strong class="text-sm text-slate-900 dark:text-white">${x.nome}</strong>
-        ${sel ? '<span class="ml-auto text-[10px] font-bold text-indigo-600 dark:text-indigo-400">SELECIONADA</span>' : ''}
+        ${sel ? '<span class="ml-auto text-[10px] font-bold text-indigo-600 dark:text-yellow-300">SELECIONADA</span>' : ''}
       </div>
       <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">${x.descricao}</p>
     </button>`;
   }).join('');
 
-  const blocoModulos = !a ? `<div class="${CARTAO} text-center text-sm text-slate-600 dark:text-slate-400">Escolha sua área acima para abrir a sala de estudos com as matérias certas para você.</div>` : (() => {
-    const card = m => {
-      const breve = m.grupo === 'breve';
-      return `<div class="${CARTAO} !p-5 flex flex-col justify-between gap-4 ${breve ? 'opacity-70' : 'hover:border-indigo-500 transition-colors'}">
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-200 dark:border-indigo-900/40"><i data-lucide="${m.icone}" class="w-4 h-4"></i></span>
-            ${breve ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Em breve</span>' : ''}
-          </div>
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white">${m.nome}</h3>
-          <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">${m.desc}</p>
-        </div>
-        ${breve ? '<span class="text-[11px] text-slate-500">Estamos preparando este recurso.</span>' : `<button onclick="abrir('${m.id}')" class="${BOTAO2} w-full">Abrir</button>`}
-      </div>`;
-    };
-    const grupo = (g, titulo) => `<div class="space-y-3"><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">${titulo}</h3><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">${MODULOS.filter(m => m.grupo === g).map(card).join('')}</div></div>`;
-    return `<div class="space-y-6">${grupo('pratica', 'Prática diária')}${grupo('estrategia', 'Estratégia e apoio')}${grupo('breve', 'Em desenvolvimento')}</div>`;
-  })();
-
-  document.getElementById('painel').innerHTML = `
-    <div class="rounded-2xl p-7 sm:p-9 bg-gradient-to-br from-indigo-700 via-indigo-800 to-slate-900 text-white shadow-lg">
-      <span class="inline-block text-[11px] font-bold uppercase tracking-wider bg-white/15 px-2.5 py-1 rounded-xl">TRT • TST • MPT • Auditoria-Fiscal do Trabalho</span>
-      <h1 class="text-2xl sm:text-3xl font-extrabold mt-4 leading-tight">Sua sala de estudos para concursos trabalhistas</h1>
-      <p class="text-sm text-indigo-100 mt-2 max-w-2xl">Treine Direito do Trabalho, Processo do Trabalho e as outras matérias que esses concursos cobram. Vai prestar outro concurso? As demais áreas também estão aqui.</p>
-    </div>
-    <div id="bloco-areas" class="space-y-3 scroll-mt-24">
-      <h2 class="text-sm font-bold text-slate-900 dark:text-white">1. Qual é a sua área?</h2>
+  const blocoAreas = `<div id="bloco-areas" class="space-y-3 scroll-mt-24">
+      <h2 class="text-sm font-bold text-slate-900 dark:text-white">${a ? 'Trocar de área' : 'Qual é a sua área?'}</h2>
       ${foco ? cartaoFoco(foco) : ''}
       ${foco && cardsArea ? '<h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 pt-3">Outras áreas</h3>' : ''}
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${cardsArea}</div>
-    </div>
-    <div id="bloco-modulos" class="space-y-3 scroll-mt-24">
-      <h2 class="text-sm font-bold text-slate-900 dark:text-white">2. Sua mesa de estudos</h2>
-      ${blocoModulos}
     </div>`;
+
+  const card = m => {
+    const breve = m.grupo === 'breve';
+    const cor = COR[m.cor] || COR.indigo;
+    const extra = m.id === 'flashcards' && a ? (() => { const n = pendentes().length; return n ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">${n.toLocaleString('pt-BR')} para hoje</span>` : ''; })() : '';
+    const miolo = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${cor}"><i data-lucide="${m.icone}" class="w-5 h-5"></i></span>
+          ${breve ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Em breve</span>' : extra}
+        </div>
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white mt-3">${m.nome}</h3>
+        <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-1">${breve ? `${m.desc} Estamos preparando este recurso.` : m.desc}</p>
+        ${breve ? '' : '<span class="mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-yellow-300">Abrir <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></span>'}`;
+    return breve
+      ? `<div class="${CARTAO} !p-5 opacity-60">${miolo}</div>`
+      : `<button onclick="abrir('${m.id}')" class="${CARTAO} !p-5 cartao-clicavel text-left flex flex-col">${miolo}</button>`;
+  };
+  const grupo = (g, titulo) => `<div class="space-y-3"><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">${titulo}</h3><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">${MODULOS.filter(m => m.grupo === g).map(card).join('')}</div></div>`;
+
+  const data = typeof hojePorExtenso === 'function' ? hojePorExtenso() : '';
+  const nome = primeiroNome();
+
+  if (!a) {
+    document.getElementById('painel').innerHTML = `
+      <div class="${CARTAO} !p-7 sm:!p-9 relative overflow-hidden">
+        <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/20 blur-2xl"></div>
+        <p class="relative text-xs font-semibold text-indigo-600 dark:text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>${data}</p>
+        <h1 class="relative text-2xl sm:text-4xl font-extrabold tracking-tight mt-3 leading-tight">${nome ? `${saudacao()}, ${esc(nome)}!` : 'Sua sala de estudos para concursos'}</h1>
+        <p class="relative text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-2xl">Escolha sua área para montar a sala de estudos com as matérias certas. Nosso foco são os concursos trabalhistas (TRT, TST, MPT e Auditoria-Fiscal do Trabalho), mas as outras áreas também estão aqui.</p>
+      </div>
+      ${blocoAreas}
+      <div id="bloco-modulos"></div>`;
+    return;
+  }
+
+  const p = resumoProgresso();
+  const totalArea = materiasDaArea().reduce((t, m) => t + totalDaMateria(m), 0);
+  const continuar = p.total
+    ? { titulo: 'Caderno de Questões', texto: `Você já respondeu ${p.total.toLocaleString('pt-BR')} ${p.total === 1 ? 'questão' : 'questões'} da sua área.`, botao: 'Continuar', modulo: 'questoes' }
+    : { titulo: 'Comece pelo Caderno de Questões', texto: 'Resolva a primeira questão e acompanhe aqui o seu progresso.', botao: 'Começar', modulo: 'questoes' };
+
+  document.getElementById('painel').innerHTML = `
+    <div class="rounded-2xl p-6 sm:p-8 relative overflow-hidden bg-indigo-600 dark:bg-indigo-700 text-white shadow-xl shadow-indigo-600/25">
+      <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/25 blur-2xl"></div>
+      <p class="relative text-xs font-semibold text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300"></span>${data}</p>
+      <h1 class="relative text-2xl sm:text-3xl font-extrabold tracking-tight mt-3">${saudacao()}${nome ? `, ${esc(nome)}` : ''}!</h1>
+      <p class="relative text-sm text-indigo-100 mt-1">Área ${esc(a.nome)} · ${totalArea.toLocaleString('pt-BR')} questões para treinar</p>
+      <div class="relative grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-white/20">
+        ${numeroDestaque(p.total.toLocaleString('pt-BR'), 'questões respondidas', 'text-white', 'text-indigo-100')}
+        ${numeroDestaque(p.pct === null ? '—' : p.pct + '%', 'de acertos', 'text-yellow-300', 'text-indigo-100')}
+        ${numeroDestaque(p.dias + (p.dias === 1 ? ' dia' : ' dias'), 'seguidos estudando', 'text-white', 'text-indigo-100')}
+        ${numeroDestaque(p.cards.toLocaleString('pt-BR'), 'flashcards para hoje', 'text-yellow-300', 'text-indigo-100')}
+      </div>
+    </div>
+    ${typeof blocoEstudoDeHoje === 'function' ? blocoEstudoDeHoje() : `<div class="rounded-2xl p-5 bg-yellow-400 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-yellow-500/20">
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800">${p.total ? 'Continue de onde parou' : 'Primeiro passo'}</p>
+        <p class="text-base font-extrabold mt-0.5">${continuar.titulo}</p>
+        <p class="text-xs text-indigo-900 mt-0.5">${continuar.texto}</p>
+      </div>
+      <button onclick="abrir('${continuar.modulo}')" class="toque shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2">${continuar.botao} <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
+    </div>`}
+    <div id="bloco-modulos" class="space-y-6 scroll-mt-24">
+      ${grupo('pratica', 'Prática diária')}
+      ${grupo('estrategia', 'Estratégia e apoio')}
+      ${grupo('breve', 'Em desenvolvimento')}
+    </div>
+    ${blocoAreas}`;
 }
 
 // ---------- QUESTÕES ----------
@@ -632,6 +690,7 @@ function avaliarCard(nivel) {
   const d = ler(); d.srs = d.srs || {};
   const prox = new Date(); prox.setDate(prox.getDate() + DIAS_REVISAO[nivel]);
   d.srs[estado.cardAtual] = dataISO(prox);
+  if (typeof contarCardRevisado === 'function') contarCardRevisado(d);
   salvar(d);
   const resto = pendentes().filter(c => chaveCard(c) !== estado.cardAtual);
   estado.cardAtual = resto[0] ? chaveCard(resto[0]) : null;
@@ -672,7 +731,7 @@ function renderEdital() {
     ${cabecalhoModulo('Organização', `Edital Verticalizado • ${area().nome}`, 'Marque os tópicos que você já estudou. Use o edital oficial do seu concurso para conferir os tópicos exatos.')}
     <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2">
       <div class="flex justify-between text-xs font-bold"><span>Cobertura do conteúdo</span><span class="text-indigo-600 dark:text-indigo-400 font-mono">${feitos} de ${total} tópicos • ${pct}%</span></div>
-      <div class="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden"><div class="bg-indigo-600 h-full rounded-full transition-all" style="width:${pct}%"></div></div>
+      <div class="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden"><div class="bg-gradient-to-r from-indigo-600 to-yellow-400 h-full rounded-full transition-all" style="width:${pct}%"></div></div>
     </div>
     <div class="space-y-3">${blocos}</div>
   </div>`;
@@ -875,6 +934,7 @@ const GUIAS = {
   redacao: ['Digite o tema e escreva seu texto.', 'Acompanhe palavras e linhas no contador.', 'Marque a autoavaliação antes de dar o texto por terminado.'],
   edital: ['Abra cada matéria e marque os tópicos que já estudou.', 'A barra mostra quanto do conteúdo você já cobriu.', 'Confira sempre o edital oficial do seu concurso.'],
   simulado: ['Responda questões no Caderno.', 'Volte aqui para ver o aproveitamento por matéria.', 'Use o botão para treinar a matéria mais fraca.'],
+  cronograma: ['Informe a data da prova, as horas por dia e os dias de estudo.', 'Cada dia de estudo tem uma matéria; a cada 6 dias, uma revisão geral.', 'As tarefas de cada dia aparecem em "Estudo de hoje", na página inicial.'],
   desempenho: ['Seus números vêm das questões respondidas.', 'Estude um pouco todo dia para manter a sequência.'],
   pegadinhas: ['Cole um trecho de lei, apostila ou questão.', 'Vermelho: palavras absolutas (sempre, nunca, somente).', 'Amarelo: exceções (salvo, exceto).', 'Azul: prazos e números, que as bancas adoram trocar.'],
   recursos: ['Preencha os dados da questão e seus argumentos.', 'Cite a lei ou a fonte que sustenta o pedido.', 'Gere, revise e copie o texto para o sistema da banca.']
@@ -886,13 +946,20 @@ function renderLateral() {
     const lista = questoesFiltradas(); const r = respostas();
     html += `<div class="${CARTAO} !p-5 space-y-3">
       <h3 class="font-bold text-xs uppercase tracking-wider flex items-center gap-1.5"><i data-lucide="layout-grid" class="w-4 h-4 text-indigo-600"></i> Cartão de respostas</h3>
-      <div class="grid grid-cols-6 gap-2">${lista.map((q, i) => {
+      <div class="grid grid-cols-8 gap-1.5 max-h-72 overflow-y-auto pr-1">${lista.map((q, i) => {
         let c = 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400';
         if (r[q.id]) c = r[q.id].acertou ? 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-950 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300';
-        if (i === estado.qIdx) c = 'bg-indigo-600 border-indigo-700 text-white ring-2 ring-indigo-300';
-        return `<button onclick="irParaQuestao(${i})" class="aspect-square rounded-lg border text-xs font-mono font-bold ${c}">${i + 1}</button>`;
+        if (i === estado.qIdx) c = 'bg-yellow-400 border-yellow-500 text-indigo-950 ring-2 ring-indigo-500';
+        return `<button onclick="irParaQuestao(${i})" class="aspect-square rounded-md border text-[11px] font-mono font-bold ${c}">${i + 1}</button>`;
       }).join('')}</div>
-      <div class="flex justify-between text-[10px] text-slate-600 dark:text-slate-400 pt-2 border-t border-slate-200 dark:border-slate-800"><span>🟩 acerto</span><span>🟥 erro</span><span>🟦 atual</span><span>⬜ pendente</span></div>
+      <div class="flex justify-between text-[10px] text-slate-600 dark:text-slate-400 pt-2 border-t border-slate-200 dark:border-slate-800"><span>🟩 acerto</span><span>🟥 erro</span><span>🟨 atual</span><span>⬜ pendente</span></div>
+    </div>`;
+  }
+  if (estado.modulo === 'inicio' && typeof fraseDoDia === 'function') {
+    html += `<div class="${CARTAO} !p-5 relative overflow-hidden">
+      <div aria-hidden="true" class="absolute -right-10 -bottom-10 w-40 h-40 rounded-full bg-yellow-400/20 blur-2xl"></div>
+      <p class="relative text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Frase do dia</p>
+      <p class="relative text-lg font-extrabold leading-snug mt-2"><span class="text-yellow-500">“</span>${esc(fraseDoDia())}<span class="text-yellow-500">”</span></p>
     </div>`;
   }
   html += `<div class="${CARTAO} !p-5 space-y-3">
@@ -924,7 +991,7 @@ function atualizarIconeTema() {
 }
 let segundos = 0, cronometroAtivo = true;
 // O cronômetro só aparece e só conta dentro dos módulos de estudo (não na tela inicial, em Planos ou no Perfil).
-function emAreaDeEstudo() { return MODULOS.some(m => m.id === estado.modulo && m.grupo !== 'breve'); }
+function emAreaDeEstudo() { return MODULOS.some(m => m.id === estado.modulo && m.grupo !== 'breve' && m.id !== 'cronograma'); }
 function mostrarCronometro() { const cx = document.getElementById('caixa-cronometro'); if (cx) cx.style.display = emAreaDeEstudo() ? '' : 'none'; }
 setInterval(() => {
   if (!cronometroAtivo || !emAreaDeEstudo()) return;

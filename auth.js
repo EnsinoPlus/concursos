@@ -31,6 +31,196 @@ async function apiConta(caminho, corpo) {
   return d;
 }
 
+// ---------- Logo, data e frase do dia (tela de entrada) ----------
+function LOGO_SVG(cls, marcaDagua, sobreAzul) {
+  const e = marcaDagua ? 'fill-indigo-500' : sobreAzul ? 'fill-white dark:fill-indigo-400' : 'fill-indigo-600 dark:fill-indigo-400';
+  const d = marcaDagua ? 'fill-indigo-500' : sobreAzul ? 'fill-indigo-200 dark:fill-indigo-300' : 'fill-indigo-400 dark:fill-indigo-300';
+  return `<svg viewBox="0 0 64 64" class="${cls} shrink-0" aria-hidden="true"><path class="${e}" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path class="${d}" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/>${marcaDagua ? '' : '<path d="M39 8H53V47L46 40.5L39 47Z" fill="#facc15"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#1d3fd6"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#1d3fd6"/>'}</svg>`;
+}
+function hojePorExtenso() {
+  const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+const FRASES_DO_DIA = [
+  'A aprovação não vem de um dia de estudo, vem de vários dias seguidos.',
+  'Cada questão resolvida hoje é uma a menos para errar na prova.',
+  'Constância vence talento quando o talento não aparece para estudar.',
+  'Você não precisa estudar tudo hoje. Precisa estudar hoje.',
+  'O edital é grande, mas ele é vencido um tópico de cada vez.',
+  'Errar no treino é o jeito mais barato de acertar na prova.',
+  'Quem revisa lembra. Quem só lê esquece.',
+  'A vaga é de quem chega à prova mais preparado, não de quem começou primeiro.',
+  'Disciplina é fazer o que precisa ser feito, mesmo nos dias sem vontade.',
+  'Uma hora bem estudada vale mais que três horas distraídas.',
+  'Seu futuro cargo agradece cada página de hoje.',
+  'Estudar cansa. Ficar parado no mesmo lugar cansa mais.',
+  'Pequenos avanços diários viram grandes resultados no dia da prova.',
+  'Não compare seu começo com a reta final de outra pessoa.',
+  'Quem entende a lógica da banca erra menos nas pegadinhas.',
+  'Hoje é um ótimo dia para revisar o que você achou que já sabia.',
+  'O cansaço passa. A aprovação fica.',
+  'Foque no próximo tópico, não na lista inteira.',
+  'Cada súmula que você domina é ponto garantido.',
+  'A prova não mede só o que você sabe, mede o quanto você treinou.',
+  'Faça hoje o estudo que o seu eu de amanhã vai agradecer.',
+  'Não espere motivação: comece, e ela aparece no caminho.',
+  'Estudo sem revisão é como encher um balde furado.',
+  'A diferença entre o aprovado e o quase aprovado está na constância.',
+  'Seu ritmo é seu. O importante é não parar.',
+  'Respire, organize o dia e vença uma matéria por vez.',
+  'Toda grande aprovação começou com alguém que não desistiu.',
+  'Questão errada no treino é aprendizado. Na prova, é ponto perdido.',
+  'Acredite no processo: ele funciona para quem continua.',
+  'Mais um dia de estudo é mais um passo até a posse.',
+  'O resultado é a soma de pequenos esforços repetidos todos os dias.'
+];
+function fraseDoDia() {
+  const hoje = new Date(); const inicio = new Date(hoje.getFullYear(), 0, 0);
+  return FRASES_DO_DIA[Math.floor((hoje - inicio) / 86400000) % FRASES_DO_DIA.length];
+}
+
+// ---------- TELA DE APRESENTAÇÃO (entrar e criar conta) ----------
+// Quem ainda não entrou vê o produto: o que tem, como funciona, preços e dúvidas, com o formulário no topo.
+function irParaFormulario(m) {
+  trocarModo(m);
+  const el = document.getElementById('tela-login'); if (el) el.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(() => { const c = document.getElementById(m === 'criar' ? 'login-nome' : 'login-email'); if (c) c.focus({ preventScroll: true }); }, 350);
+}
+function telaApresentacao(form) {
+  const teste = cobrancaAtiva && diasDeTeste ? `${diasDeTeste} ${diasDeTeste === 1 ? 'dia' : 'dias'}` : '';
+  const real = v => (typeof brl === 'function' ? brl(v) : 'R$ ' + Number(v).toFixed(2).replace('.', ','));
+  const aba = (m, t) => `<button type="button" onclick="trocarModo('${m}')" class="flex-1 py-2 rounded-lg text-xs font-bold ${modoLogin === m ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'}">${t}</button>`;
+  const recurso = (icone, cor, titulo, texto) => `<div class="${CARTAO} !p-5">
+      <span class="w-10 h-10 rounded-xl flex items-center justify-center ${cor}"><i data-lucide="${icone}" class="w-5 h-5"></i></span>
+      <h3 class="text-sm font-bold mt-3">${titulo}</h3>
+      <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-1">${texto}</p>
+    </div>`;
+  const passo = (n, titulo, texto) => `<div class="relative ${CARTAO} !p-5">
+      <span class="w-9 h-9 rounded-full bg-yellow-400 text-indigo-950 font-extrabold flex items-center justify-center">${n}</span>
+      <h3 class="text-sm font-bold mt-3">${titulo}</h3>
+      <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-1">${texto}</p>
+    </div>`;
+  const duvida = (p, r) => `<details class="${CARTAO} !p-0 group">
+      <summary class="cursor-pointer list-none p-4 flex items-center justify-between gap-3 text-sm font-bold">${p}<i data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform group-open:rotate-180"></i></summary>
+      <p class="px-4 pb-4 -mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">${r}</p>
+    </details>`;
+  const m = PLANOS.mensal && PLANOS.mensal.preco, a = PLANOS.anual && PLANOS.anual.preco, par = (PLANOS.anual && PLANOS.anual.parcelas) || 12;
+  const planos = cobrancaAtiva && m && a ? `
+    <section id="ap-planos" class="max-w-6xl mx-auto px-5 py-14">
+      <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Planos</p>
+      <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Preço de um lanche por mês</h2>
+      <p class="text-sm text-slate-600 dark:text-slate-400 text-center mt-2">${teste ? `Comece com ${teste} grátis, sem cartão. ` : ''}Os dois planos dão o mesmo acesso.</p>
+      <div class="grid sm:grid-cols-2 gap-6 max-w-3xl mx-auto mt-8">
+        <div class="${CARTAO} flex flex-col gap-4">
+          <h3 class="font-bold text-sm uppercase tracking-wider text-slate-500">Mensal</h3>
+          <p><strong class="text-4xl font-extrabold">${real(m)}</strong><span class="text-sm text-slate-500"> por mês</span></p>
+          <p class="text-sm text-slate-600 dark:text-slate-400">Sem compromisso: cancele quando quiser.</p>
+          <button onclick="irParaFormulario('criar')" class="${BOTAO2} w-full mt-auto">${teste ? 'Testar grátis' : 'Criar conta'}</button>
+        </div>
+        <div class="${CARTAO} flex flex-col gap-4 relative ring-2 ring-yellow-400">
+          <span class="absolute -top-3 left-5 px-2.5 py-0.5 rounded-full bg-yellow-400 text-indigo-950 text-[10px] font-bold uppercase tracking-wider">Melhor valor</span>
+          <h3 class="font-bold text-sm uppercase tracking-wider text-slate-500">Anual</h3>
+          <p><strong class="text-4xl font-extrabold">${real(a)}</strong><span class="text-sm text-slate-500"> por ano</span></p>
+          <p class="text-sm text-slate-600 dark:text-slate-400">${m * 12 > a ? `<strong class="text-emerald-700 dark:text-emerald-400">Economize ${real(m * 12 - a)} por ano.</strong> ` : ''}${par > 1 ? `Ou até ${par}x de ${real(a / par)} no cartão.` : ''}</p>
+          <button onclick="irParaFormulario('criar')" class="${BOTAO} w-full mt-auto">${teste ? 'Testar grátis' : 'Criar conta'}</button>
+        </div>
+      </div>
+    </section>` : '';
+  return `
+  <header class="sticky top-0 z-10 bg-indigo-600/95 dark:bg-slate-950/90 backdrop-blur-md border-b border-indigo-700 dark:border-slate-800">
+    <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">${LOGO_SVG('w-9 h-9', false, true)}
+        <div><span class="font-extrabold text-sm block leading-tight text-white">Ensino Plus</span><span class="text-[10px] tracking-[.2em] text-yellow-300 font-bold">CONCURSOS</span></div>
+      </div>
+      <nav class="hidden md:flex items-center gap-6 text-xs font-semibold text-indigo-100">
+        <a href="#ap-recursos" class="hover:text-white">Recursos</a><a href="#ap-como" class="hover:text-white">Como funciona</a>${planos ? '<a href="#ap-planos" class="hover:text-white">Planos</a>' : ''}<a href="#ap-duvidas" class="hover:text-white">Dúvidas</a>
+      </nav>
+      <div class="flex items-center gap-2">
+        <button onclick="irParaFormulario('entrar')" class="toque px-3 py-2 rounded-xl text-xs font-bold text-white hover:bg-white/15">Entrar</button>
+        <button onclick="irParaFormulario('criar')" class="toque px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 hover:bg-yellow-300 text-indigo-950">${teste ? 'Teste grátis' : 'Criar conta'}</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="relative overflow-hidden bg-indigo-600 dark:bg-indigo-900 text-white">
+    <div aria-hidden="true" class="absolute inset-0 opacity-20" style="background-image:linear-gradient(rgba(255,255,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.12) 1px,transparent 1px);background-size:32px 32px"></div>
+    <div aria-hidden="true" class="absolute -left-24 -top-24 w-96 h-96 rounded-full bg-yellow-400/25 blur-3xl"></div>
+    <div class="relative max-w-6xl mx-auto px-5 py-12 lg:py-16 grid lg:grid-cols-[1.15fr_1fr] gap-10 items-center">
+      <div>
+        <span class="inline-block text-[11px] font-bold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">TRT • TST • MPT • Auditoria-Fiscal do Trabalho</span>
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] mt-5">Seu plano de estudos para concursos, <span class="text-yellow-300">pronto para cada dia</span>.</h1>
+        <p class="text-base text-indigo-100 mt-4 max-w-xl">Questões, flashcards, edital verticalizado e um cronograma que diz o que estudar hoje. Tudo num só lugar, no computador ou no celular.</p>
+        <ul class="mt-6 space-y-2.5 text-sm">
+          ${['Mais de 1.600 questões de provas anteriores', 'Cronograma montado a partir da data da sua prova', 'Seu progresso salvo na conta, em qualquer aparelho'].map(t => `<li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-yellow-400 text-indigo-950 flex items-center justify-center shrink-0"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>${t}</li>`).join('')}
+        </ul>
+        ${teste ? `<p class="mt-6 text-sm font-bold text-yellow-300">Teste grátis por ${teste}, sem cartão.</p>` : ''}
+      </div>
+      <div class="w-full max-w-md lg:ml-auto text-slate-900 dark:text-slate-100">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl shadow-indigo-950/40 border border-white/60 dark:border-slate-700 space-y-4">
+          <div class="flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">${aba('entrar', 'Entrar')}${aba('criar', teste ? 'Criar conta grátis' : 'Criar conta')}</div>
+          <div><h2 class="text-xl font-extrabold">${modoLogin === 'entrar' ? 'Bem-vindo de volta' : 'Crie sua conta'}</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${modoLogin === 'entrar' ? 'Entre para continuar sua preparação.' : teste ? `Use tudo grátis por ${teste}. Não pedimos cartão.` : 'Leva menos de um minuto.'}</p></div>
+          ${form}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ap-recursos" class="max-w-6xl mx-auto px-5 py-14 scroll-mt-16">
+    <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Recursos</p>
+    <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Tudo o que você precisa num só lugar</h2>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-8">
+      ${recurso('check-square', 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300', 'Caderno de Questões', 'Questões da sua área e das matérias básicas, com cartão de respostas e comentários dos alunos.')}
+      ${recurso('calendar-days', 'bg-yellow-100 text-yellow-800 dark:bg-yellow-400/15 dark:text-yellow-300', 'Cronograma e estudo do dia', 'Informe a data da prova e o tempo que tem. Todo dia o site mostra o que estudar.')}
+      ${recurso('layers', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300', 'Flashcards de revisão', 'Cartões que voltam na hora certa, para você não esquecer o que já estudou.')}
+      ${recurso('list-checks', 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300', 'Edital verticalizado', 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.')}
+      ${recurso('activity', 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300', 'Pontos fracos', 'Seu aproveitamento por matéria e um atalho para treinar o que está mais fraco.')}
+      ${recurso('pen-line', 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300', 'Redação e discursiva', 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.')}
+    </div>
+  </section>
+
+  <section id="ap-como" class="bg-white/70 dark:bg-slate-900/50 border-y border-slate-200 dark:border-slate-800 scroll-mt-16">
+    <div class="max-w-6xl mx-auto px-5 py-14">
+      <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Como funciona</p>
+      <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Comece a estudar em 3 passos</h2>
+      <div class="grid md:grid-cols-3 gap-4 mt-8">
+        ${passo(1, 'Escolha sua área', 'Trabalhista é o nosso foco, mas há outras áreas. A sala mostra só as matérias que caem no seu concurso.')}
+        ${passo(2, 'Monte seu cronograma', 'Diga a data da prova, as horas por dia e os dias da semana. O site distribui as matérias para você.')}
+        ${passo(3, 'Siga o estudo de hoje', 'Questões, flashcards e um tópico do edital por dia. Você acompanha a evolução no desempenho.')}
+      </div>
+    </div>
+  </section>
+
+  <section class="max-w-4xl mx-auto px-5 py-14 text-center">
+    <p class="text-xs font-semibold text-indigo-600 dark:text-yellow-300 flex items-center justify-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>Frase do dia · ${hojePorExtenso()}</p>
+    <blockquote class="text-2xl sm:text-3xl font-extrabold leading-snug tracking-tight mt-3"><span class="text-yellow-500">“</span>${esc(fraseDoDia())}<span class="text-yellow-500">”</span></blockquote>
+  </section>
+
+  ${planos}
+
+  <section id="ap-duvidas" class="max-w-3xl mx-auto px-5 py-14 scroll-mt-16">
+    <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Dúvidas</p>
+    <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Perguntas frequentes</h2>
+    <div class="space-y-3 mt-8">
+      ${teste ? duvida('Preciso de cartão para testar?', `Não. Ao criar a conta você usa tudo grátis por ${teste}. Depois, se gostar, escolhe um plano.`) : ''}
+      ${duvida('Para quais concursos serve?', 'O foco são os concursos trabalhistas: TRT, TST, MPT e Auditoria-Fiscal do Trabalho. Também há outras áreas, e as matérias básicas (Português, Raciocínio Lógico, Informática e outras) valem para todas.')}
+      ${duvida('Funciona no celular?', 'Sim. O site funciona no navegador do celular, do tablet e do computador. Você também pode adicionar o atalho na tela inicial do celular.')}
+      ${duvida('Meu progresso fica salvo?', 'Sim. Questões respondidas, flashcards, edital e cronograma ficam salvos na sua conta e aparecem em qualquer aparelho em que você entrar.')}
+      ${cobrancaAtiva ? duvida('Posso cancelar?', 'Sim. Você pode cancelar a renovação quando quiser e desistir da compra em até 7 dias, com devolução do valor.') : ''}
+    </div>
+  </section>
+
+  <section class="max-w-6xl mx-auto px-5 pb-14">
+    <div class="rounded-2xl bg-yellow-400 text-indigo-950 p-8 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+      <div><h2 class="text-2xl font-extrabold tracking-tight">Sua aprovação começa na próxima questão.</h2>
+        <p class="text-sm text-indigo-900 mt-1">${teste ? `Crie sua conta e teste grátis por ${teste}.` : 'Crie sua conta e comece hoje.'}</p></div>
+      <button onclick="irParaFormulario('criar')" class="toque shrink-0 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm inline-flex items-center gap-2">Começar agora <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
+    </div>
+  </section>
+
+  <footer class="border-t border-slate-200 dark:border-slate-800 py-6 text-center text-[11px] text-slate-500">© ${new Date().getFullYear()} Ensino Plus Concursos</footer>`;
+}
+
 function telaLogin(msg, tipo) {
   let el = document.getElementById('tela-login');
   if (!el) { el = document.createElement('div'); el.id = 'tela-login'; document.body.appendChild(el); }
@@ -42,7 +232,8 @@ function telaLogin(msg, tipo) {
     confirmando: 'Só um instante...'
   }[modoLogin] || (cobrancaAtiva && diasDeTeste ? `Crie sua conta e use tudo grátis por ${diasDeTeste} ${diasDeTeste === 1 ? 'dia' : 'dias'}, sem cartão.` : 'Entre ou crie sua conta para estudar.');
   const aviso = msg ? `<p class="text-xs p-3 rounded-xl ${tipo === 'ok' ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300'}">${esc(msg)}</p>` : '';
-  const campo = 'w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm';
+  const campo = 'w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500';
+  const rotulo = (texto, extra = '') => `<div class="flex justify-between items-baseline text-xs font-semibold text-slate-700 dark:text-slate-300 -mb-2">${texto}${extra}</div>`;
   const so_email = modoLogin === 'recuperar' || modoLogin === 'reenviar';
   let corpo;
   if (modoLogin === 'confirmando') corpo = '';
@@ -51,33 +242,54 @@ function telaLogin(msg, tipo) {
     <input id="login-senha2" type="password" required minlength="6" placeholder="Repita a nova senha" class="${campo}" autocomplete="new-password">
     <button id="login-botao" class="${BOTAO} w-full">Salvar nova senha</button>`;
   else corpo = `
-    ${modoLogin === 'criar' ? `<input id="login-nome" required minlength="2" maxlength="120" placeholder="Seu nome" class="${campo}" autocomplete="name">` : ''}
-    <input id="login-email" type="email" required placeholder="E-mail" class="${campo}" autocomplete="email">
-    ${so_email ? '' : `<input id="login-senha" type="password" required minlength="6" placeholder="${modoLogin === 'criar' ? 'Crie uma senha (mínimo 6 caracteres)' : 'Senha'}" class="${campo}" autocomplete="${modoLogin === 'criar' ? 'new-password' : 'current-password'}">`}
+    ${modoLogin === 'criar' ? `${rotulo('Seu nome')}<input id="login-nome" required minlength="2" maxlength="120" placeholder="Seu nome" class="${campo}" autocomplete="name">` : ''}
+    ${rotulo('E-mail')}
+    <input id="login-email" type="email" required placeholder="voce@email.com" class="${campo}" autocomplete="email">
+    ${so_email ? '' : `${rotulo('Senha', modoLogin === 'entrar' ? '<button type="button" onclick="trocarModo(\'recuperar\')" class="text-indigo-600 dark:text-yellow-300 font-semibold">Esqueceu a senha?</button>' : '')}<input id="login-senha" type="password" required minlength="6" placeholder="${modoLogin === 'criar' ? 'Crie uma senha (mínimo 6 caracteres)' : 'Senha'}" class="${campo}" autocomplete="${modoLogin === 'criar' ? 'new-password' : 'current-password'}">`}
     <button id="login-botao" class="${BOTAO} w-full">${{ entrar: 'Entrar', criar: 'Criar conta', recuperar: 'Enviar link', reenviar: 'Reenviar link' }[modoLogin]}</button>
-    <div class="links-login flex justify-between gap-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+    <div class="links-login flex justify-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
       ${modoLogin === 'entrar'
-        ? `<button type="button" onclick="trocarModo('criar')">Criar conta</button><button type="button" onclick="trocarModo('recuperar')">Esqueci a senha</button>`
+        ? `<span class="text-slate-500 font-normal">Ainda não tem conta?</span><button type="button" onclick="trocarModo('criar')" class="text-indigo-600 dark:text-yellow-300">Criar conta</button>`
         : `<button type="button" onclick="trocarModo('entrar')">Voltar para entrar</button>`}
     </div>
     ${loginObrigatorio === false ? `<button type="button" onclick="esconderLogin()" class="toque w-full text-xs font-semibold text-slate-500 hover:text-slate-700">Continuar sem conta</button>` : ''}`;
-  el.className = 'fixed inset-0 z-[100] bg-[#eaedf2] dark:bg-[#0b0f19] flex items-center justify-center p-4 overflow-y-auto';
-  el.innerHTML = `<form onsubmit="enviarLogin(event)" class="${CARTAO} w-full max-w-sm space-y-4">
-    <div class="flex items-center gap-2.5">
-      <svg viewBox="0 0 64 64" class="w-10 h-10 shrink-0" aria-hidden="true"><path class="fill-indigo-600 dark:fill-indigo-500" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path class="fill-indigo-500 dark:fill-indigo-400" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/><path d="M39 8H53V47L46 40.5L39 47Z" fill="#f97316"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#fff"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#fff"/></svg>
-      <div><span class="font-bold text-sm block">Ensino Plus</span><span class="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">CONCURSOS</span></div>
+  el.className = 'fixed inset-0 z-[100] fundo overflow-y-auto';
+  document.documentElement.classList.add('overflow-hidden');   // só a tela de entrar rola, não a página de trás
+  if (modoLogin === 'entrar' || modoLogin === 'criar') {
+    el.innerHTML = telaApresentacao(`<form onsubmit="enviarLogin(event)" class="space-y-4">${aviso}${corpo}</form>`);
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+  el.innerHTML = `
+  <div aria-hidden="true" class="pointer-events-none fixed -right-24 top-1/2 -translate-y-1/2 w-[34rem] h-[34rem] opacity-[.06] dark:opacity-[.07] hidden lg:block">${LOGO_SVG('w-full h-full', true)}</div>
+  <div class="relative min-h-full max-w-6xl mx-auto px-5 py-10 grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+    <div class="w-full max-w-md mx-auto lg:mx-0">
+      <div class="flex items-center gap-2.5 mb-8">${LOGO_SVG('w-11 h-11')}
+        <div><span class="font-extrabold text-base block leading-tight">Ensino Plus</span><span class="text-[10px] tracking-[.25em] text-indigo-600 dark:text-yellow-300 font-bold">CONCURSOS</span></div>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">${modoLogin === 'entrar' ? 'Bem-vindo de volta' : titulo}</h1>
+      <p class="text-sm text-slate-600 dark:text-slate-400 mt-2 mb-6">${modoLogin === 'entrar' ? 'Entre para continuar sua preparação.' : subtitulo}</p>
+      <form onsubmit="enviarLogin(event)" class="${CARTAO} !p-6 space-y-4">
+        ${aviso}
+        ${corpo}
+      </form>
+      ${modoLogin === 'entrar' || modoLogin === 'criar' ? `<p class="text-xs text-slate-500 mt-4">Foco em concursos trabalhistas: TRT, TST, MPT e Auditoria-Fiscal do Trabalho. Também há outras áreas.${modoLogin === 'entrar' && cobrancaAtiva && diasDeTeste ? ` ${subtitulo}` : ''}</p>` : ''}
     </div>
-    <div>
-      <h1 class="text-lg font-extrabold">${titulo}</h1>
-      <p class="text-xs text-slate-600 dark:text-slate-400">${subtitulo}</p>
-      ${modoLogin === 'entrar' || modoLogin === 'criar' ? '<p class="text-xs text-slate-600 dark:text-slate-400 mt-2">Foco em concursos trabalhistas: TRT, TST, MPT e Auditoria-Fiscal do Trabalho. Também há outras áreas.</p>' : ''}
+    <div class="w-full max-w-md mx-auto lg:mx-0">
+      <p class="text-xs font-semibold text-indigo-600 dark:text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>${hojePorExtenso()}</p>
+      <p class="text-xs text-slate-500 mt-6 mb-2">Frase do dia</p>
+      <blockquote class="text-2xl sm:text-3xl font-extrabold leading-snug tracking-tight"><span class="text-yellow-500">“</span>${esc(fraseDoDia())}<span class="text-yellow-500">”</span></blockquote>
+      <div class="${CARTAO} !p-4 mt-8 flex gap-3 items-start">
+        <span class="w-9 h-9 rounded-xl bg-yellow-100 dark:bg-yellow-400/15 text-indigo-700 dark:text-yellow-300 flex items-center justify-center shrink-0"><i data-lucide="target" class="w-4 h-4"></i></span>
+        <div><p class="text-sm font-bold">Missão de hoje</p><p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">Resolva algumas questões, revise seus flashcards e marque no edital o que você estudou. Um pouco todo dia vale mais que muito de uma vez.</p></div>
+      </div>
     </div>
-    ${aviso}
-    ${corpo}
-  </form>`;
+  </div>
+  <p class="relative text-center text-[11px] text-slate-500 pb-6">© ${new Date().getFullYear()} Ensino Plus Concursos</p>`;
+  if (window.lucide) lucide.createIcons();
 }
 function trocarModo(m, msg, tipo) { modoLogin = m; telaLogin(msg, tipo); }
-function esconderLogin() { const el = document.getElementById('tela-login'); if (el) el.remove(); }
+function esconderLogin() { const el = document.getElementById('tela-login'); if (el) el.remove(); document.documentElement.classList.remove('overflow-hidden'); }
 function traduzErro(e) { return (e && e.message) || 'Não foi possível concluir. Tente de novo.'; }
 
 async function enviarLogin(ev) {
@@ -124,13 +336,13 @@ function mostrarUsuario() {
   if (!usuario) {
     ehAdmin = false;
     // Com o login opcional, a pessoa pode estudar sem conta; o botão leva à tela de entrar/criar conta.
-    el.innerHTML = `<button onclick="trocarModo('entrar')" class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-1.5"><i data-lucide="log-in" class="w-4 h-4"></i>Entrar</button>`;
+    el.innerHTML = `<button onclick="trocarModo('entrar')" class="px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 hover:bg-yellow-300 text-indigo-950 inline-flex items-center gap-1.5"><i data-lucide="log-in" class="w-4 h-4"></i>Entrar</button>`;
     icones(); return;
   }
   const nome = (perfil && perfil.nome) || usuario.nome || usuario.email;
   el.innerHTML = (ehAdmin ? `<a href="admin.html" title="Área administrativa" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900">Admin</a>` : '') +
-    `<button onclick="abrir('perfil')" title="Meu perfil" class="flex items-center gap-2 rounded-full hover:opacity-80">${typeof avatar === 'function' ? avatar('p') : ''}<span class="hidden lg:inline text-xs font-semibold text-slate-700 dark:text-slate-300 max-w-[140px] truncate">${esc(nome)}</span></button>
-    <button onclick="sair()" title="Sair da conta" class="p-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700"><i data-lucide="log-out" class="w-4 h-4"></i></button>`;
+    `<button onclick="abrir('perfil')" title="Meu perfil" class="flex items-center gap-2 rounded-full hover:opacity-80">${typeof avatar === 'function' ? avatar('p') : ''}<span class="hidden lg:inline text-xs font-semibold text-white dark:text-slate-300 max-w-[140px] truncate">${esc(nome)}</span></button>
+    <button onclick="sair()" title="Sair da conta" class="p-2 rounded-xl bg-white/15 dark:bg-slate-800 border border-white/25 dark:border-slate-700 text-white dark:text-slate-300 hover:bg-white/25 dark:hover:bg-slate-700"><i data-lucide="log-out" class="w-4 h-4"></i></button>`;
   icones();
 }
 

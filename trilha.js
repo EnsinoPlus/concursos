@@ -1,0 +1,240 @@
+// =====================================================================
+// TRILHA DE ESTUDOS — "Meu cronograma" (o aluno informa prova, horas e dias) e
+// "Estudo de hoje" (tarefas do dia na página inicial). Carregue depois de app.js.
+// Guarda no progresso: cronograma { areaId, prova, horas, dias, inicio } e
+// diario { 'AAAA-MM-DD': { cards, topico } } (sincronizados pela conta, ver sync.js).
+// =====================================================================
+const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DIAS_SEMANA_LONGO = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const METAS_HORAS = { 1: { questoes: 15, cards: 15 }, 2: { questoes: 25, cards: 25 }, 3: { questoes: 35, cards: 35 }, 4: { questoes: 45, cards: 40 } };
+const REVISAO_A_CADA = 6;   // a cada 6 dias de estudo, um dia de revisão geral
+
+function meuCronograma() {
+  const c = ler().cronograma;
+  return c && c.areaId === estado.areaId && Array.isArray(c.dias) && c.dias.length ? c : null;
+}
+function dataDe(iso) { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); }
+function diasAte(iso) { return Math.round((dataDe(iso) - dataDe(hoje())) / 86400000); }
+
+// Ordem das matérias no rodízio: as da área valem 2, as básicas valem 1 (rodízio ponderado e intercalado).
+function rodizioMaterias() {
+  const a = area(); if (!a) return [];
+  const mats = materiasDaArea().filter(m => MATERIAS[m]);
+  const peso = m => (MATERIAS[m].comum ? 1 : 2);
+  const total = mats.reduce((t, m) => t + peso(m), 0);
+  const atual = Object.fromEntries(mats.map(m => [m, 0]));
+  const ordem = [];
+  for (let i = 0; i < total; i++) {
+    mats.forEach(m => { atual[m] += peso(m); });
+    const escolhida = mats.reduce((x, m) => (atual[m] > atual[x] ? m : x), mats[0]);
+    atual[escolhida] -= total;
+    ordem.push(escolhida);
+  }
+  return ordem;
+}
+// Quantos dias de estudo existem entre o início do cronograma e a data (sem contar a data).
+function diasDeEstudoAntes(c, iso) {
+  let n = 0; const d = dataDe(c.inicio), fim = dataDe(iso);
+  while (d < fim) { if (c.dias.includes(d.getDay())) n++; d.setDate(d.getDate() + 1); }
+  return n;
+}
+// O que o cronograma manda estudar numa data: null (descanso), { revisao: true } ou { materia }.
+function planoDoDia(c, iso) {
+  if (!c.dias.includes(dataDe(iso).getDay())) return null;
+  if (c.prova && iso >= c.prova) return null;   // dia da prova não tem estudo
+  const n = diasDeEstudoAntes(c, iso);
+  if ((n + 1) % REVISAO_A_CADA === 0) return { revisao: true };
+  const ordem = rodizioMaterias();
+  if (!ordem.length) return null;
+  const k = n - Math.floor((n + 1) / REVISAO_A_CADA);   // os dias de revisão não andam o rodízio
+  return { materia: ordem[k % ordem.length] };
+}
+function proximoTopico(m) {
+  const marcas = marcasEdital(); const tops = (MATERIAS[m] && MATERIAS[m].topicos) || [];
+  const i = tops.findIndex((_, j) => !marcas[m + ':' + j]);
+  return i < 0 ? null : { i, nome: tops[i] };
+}
+function pontoFraco() {
+  const s = estatisticas(); const mats = materiasDaArea().filter(m => MATERIAS[m]);
+  const comDados = mats.filter(m => s[m] && s[m].total >= 5).sort((a, b) => s[a].acertos / s[a].total - s[b].acertos / s[b].total);
+  if (comDados.length) return { materia: comDados[0], pct: Math.round(s[comDados[0]].acertos / s[comDados[0]].total * 100) };
+  const menos = [...mats].sort((a, b) => ((s[a] || {}).total || 0) - ((s[b] || {}).total || 0))[0];
+  return menos ? { materia: menos, pct: null } : null;
+}
+function diarioDeHoje() { return (ler().diario || {})[hoje()] || {}; }
+function respondidasHoje(m) {
+  const r = respostas(); const mapa = materiaPorId();
+  return Object.entries(r).filter(([id, x]) => x.data === hoje() && (!m || (x.materia || mapa[id]) === m)).length;
+}
+
+// ---------- ESTUDO DE HOJE ----------
+function tarefasDeHoje() {
+  const c = meuCronograma();
+  const metas = METAS_HORAS[c ? c.horas : 1] || METAS_HORAS[1];
+  const plano = c ? planoDoDia(c, hoje()) : undefined;
+  const dia = diarioDeHoje();
+  const tarefas = [];
+  // 1) flashcards atrasados
+  const feitosCards = dia.cards || 0;
+  const metaCards = Math.min(metas.cards, pendentes().length + feitosCards);
+  if (metaCards > 0) tarefas.push({ icone: 'layers', titulo: `Revisar ${metaCards} flashcards`, detalhe: `${Math.min(feitosCards, metaCards)} de ${metaCards} revisados hoje`, feito: feitosCards >= metaCards, acao: "abrir('flashcards')", botao: 'Revisar' });
+  if (c && plano === null) return { c, plano, tarefas, descanso: true };
+  // 2) questões da matéria do dia (ou do ponto fraco)
+  let m, motivo;
+  if (plano && plano.materia) { m = plano.materia; motivo = 'Matéria do dia no seu cronograma'; }
+  else { const pf = pontoFraco(); if (pf) { m = pf.materia; motivo = plano && plano.revisao ? 'Dia de revisão: seu ponto mais fraco' : pf.pct !== null ? `Seu ponto mais fraco: ${pf.pct}% de acertos` : 'Matéria que você menos treinou'; } }
+  if (m) {
+    const feitas = respondidasHoje(m); const meta = plano && plano.revisao ? Math.round(metas.questoes * 0.6) : metas.questoes;
+    tarefas.push({ icone: 'check-square', titulo: `${meta} questões de ${MATERIAS[m].nome}`, detalhe: `${motivo} · ${Math.min(feitas, meta)} de ${meta} feitas`, feito: feitas >= meta, acao: `treinarMateria('${m}')`, botao: 'Resolver' });
+    // 3) tópico do edital
+    if (!(plano && plano.revisao)) {
+      const feitoTopico = dia.topico && dia.topico.startsWith(m + ':');
+      const t = feitoTopico ? { i: Number(dia.topico.split(':').pop()), nome: (MATERIAS[m].topicos || [])[Number(dia.topico.split(':').pop())] } : proximoTopico(m);
+      if (t) tarefas.push({ icone: 'list-checks', titulo: `Estudar: ${t.nome}`, detalhe: feitoTopico ? 'Marcado no seu edital' : `Próximo tópico de ${MATERIAS[m].nome} no edital`, feito: !!feitoTopico, acao: `concluirTopicoDoDia('${m}', ${t.i})`, botao: 'Já estudei' });
+    }
+  }
+  return { c, plano, tarefas, descanso: false, materia: m };
+}
+function blocoEstudoDeHoje() {
+  if (!area()) return '';
+  const { c, plano, tarefas, descanso } = tarefasDeHoje();
+  const feitas = tarefas.filter(t => t.feito).length;
+  const pct = tarefas.length ? Math.round(feitas / tarefas.length * 100) : 0;
+  const titulo = descanso ? 'Hoje é dia de descanso' : plano && plano.revisao ? 'Hoje é dia de revisão' : 'Estudo de hoje';
+  const sub = descanso ? `Seu cronograma não tem estudo hoje (${DIAS_SEMANA_LONGO[new Date().getDay()]}). Se quiser, revise os flashcards.`
+    : tarefas.length && feitas === tarefas.length ? 'Tudo feito hoje. Ótimo trabalho!' : `${tarefas.length} ${tarefas.length === 1 ? 'tarefa' : 'tarefas'} · ${feitas} ${feitas === 1 ? 'concluída' : 'concluídas'}`;
+  const linha = (t, i) => `<li class="flex items-center gap-3 p-3 rounded-xl ${t.feito ? 'bg-yellow-300/40 dark:bg-yellow-400/10' : 'bg-white/70 dark:bg-slate-900/60'}">
+      <span class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-bold ${t.feito ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'}">${t.feito ? '<i data-lucide="check" class="w-4 h-4"></i>' : i + 1}</span>
+      <div class="min-w-0 flex-1"><p class="text-sm font-bold ${t.feito ? 'line-through opacity-60' : ''}">${esc(t.titulo)}</p><p class="text-[11px] text-indigo-900/80 dark:text-slate-400">${esc(t.detalhe)}</p></div>
+      ${t.feito ? '' : `<button onclick="${t.acao}" class="toque shrink-0 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">${t.botao}</button>`}
+    </li>`;
+  return `<div class="rounded-2xl p-5 bg-yellow-400 dark:bg-slate-900 dark:border dark:border-yellow-400/40 text-indigo-950 dark:text-white shadow-lg shadow-yellow-500/20 dark:shadow-none space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-yellow-300">${c ? 'Sua trilha' : 'Trilha automática'}</p>
+        <p class="text-lg font-extrabold leading-tight">${titulo}</p>
+        <p class="text-xs text-indigo-900 dark:text-slate-400 mt-0.5">${sub}</p>
+      </div>
+      <button onclick="abrir('cronograma')" class="toque shrink-0 px-3 py-2 rounded-lg bg-white/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="calendar-days" class="w-4 h-4"></i>${c ? 'Meu cronograma' : 'Montar meu cronograma'}</button>
+    </div>
+    ${tarefas.length ? `<div class="h-2 bg-indigo-950/15 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 dark:bg-yellow-400 rounded-full transition-all" style="width:${pct}%"></div></div>
+    <ol class="space-y-2">${tarefas.map(linha).join('')}</ol>` : ''}
+  </div>`;
+}
+function concluirTopicoDoDia(m, i) {
+  const d = ler();
+  d.edital = d.edital || {}; d.edital[estado.areaId] = d.edital[estado.areaId] || {};
+  d.edital[estado.areaId][m + ':' + i] = true;
+  registrarNoDiario(d, x => { x.topico = m + ':' + i; });
+  salvar(d); abrir(estado.modulo);
+}
+// Guarda o que foi feito no dia (só os últimos 60 dias, para o progresso não crescer à toa).
+function registrarNoDiario(d, mudar) {
+  d.diario = d.diario || {};
+  const x = d.diario[hoje()] = d.diario[hoje()] || {};
+  mudar(x);
+  const dias = Object.keys(d.diario).sort();
+  dias.slice(0, Math.max(0, dias.length - 60)).forEach(k => delete d.diario[k]);
+}
+function contarCardRevisado(d) { registrarNoDiario(d, x => { x.cards = (x.cards || 0) + 1; }); }
+
+// ---------- MEU CRONOGRAMA ----------
+function renderCronograma() {
+  const c = meuCronograma();
+  const a = area();
+  if (!c || estado.editandoCronograma) { renderFormCronograma(c); return; }
+  const ordem = rodizioMaterias();
+  const semana = [];
+  for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() + i); const iso = dataISO(d); semana.push({ iso, d, plano: planoDoDia(c, iso) }); }
+  const restam = c.prova ? diasAte(c.prova) : null;
+  const diasEstudoAteProva = c.prova && restam >= 0 ? diasDeEstudoAntes(c, c.prova) - diasDeEstudoAntes(c, hoje()) : null;
+  const marcas = marcasEdital();
+  const totalTop = materiasDaArea().reduce((t, m) => t + ((MATERIAS[m] && MATERIAS[m].topicos) || []).length, 0);
+  const feitosTop = Object.keys(marcas).filter(k => marcas[k]).length;
+  const faltam = Math.max(0, totalTop - feitosTop);
+  const diasConteudo = diasEstudoAteProva !== null ? diasEstudoAteProva - Math.floor(diasEstudoAteProva / REVISAO_A_CADA) : null;
+  const aviso = diasConteudo === null ? '' : diasConteudo <= 0 ? 'A data da prova já passou ou não há dias de estudo até ela. Atualize o cronograma.'
+    : faltam <= diasConteudo ? `Dá tempo: faltam ${faltam} tópicos do edital e você tem ${diasConteudo} dias de conteúdo até a prova.`
+    : `Atenção: faltam ${faltam} tópicos e você tem ${diasConteudo} dias de conteúdo até a prova. Estude ${Math.ceil(faltam / diasConteudo)} tópicos por dia ou aumente os dias de estudo.`;
+  const corDia = p => !p ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400' : p.revisao ? 'bg-yellow-400 text-indigo-950' : MATERIAS[p.materia] && MATERIAS[p.materia].comum ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200' : 'bg-indigo-600 text-white';
+  const cel = x => `<div class="rounded-xl p-2.5 min-h-[84px] flex flex-col gap-1 ${corDia(x.plano)} ${x.iso === hoje() ? 'ring-2 ring-offset-2 ring-yellow-400 ring-offset-white dark:ring-offset-slate-900' : ''}">
+      <span class="text-[10px] font-bold uppercase opacity-80">${x.iso === hoje() ? 'Hoje' : DIAS_SEMANA[x.d.getDay()]} ${x.d.getDate()}/${x.d.getMonth() + 1}</span>
+      <span class="text-[11px] font-bold leading-tight">${!x.plano ? (c.prova && x.iso === c.prova ? 'Dia da prova' : 'Descanso') : x.plano.revisao ? 'Revisão geral' : esc(MATERIAS[x.plano.materia].nome)}</span>
+    </div>`;
+  document.getElementById('painel').innerHTML = `<div class="space-y-5">
+    <div class="${CARTAO} space-y-5">
+      ${cabecalhoModulo('Trilha de estudos', 'Meu cronograma', `Área ${esc(a.nome)} · ${c.horas}h por dia · ${c.dias.slice().sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map(d => DIAS_SEMANA[d]).join(', ')}`)}
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div class="rounded-xl p-4 bg-indigo-600 text-white"><p class="text-2xl font-extrabold">${restam === null ? '—' : restam < 0 ? '0' : restam}</p><p class="text-[11px] text-indigo-100">${restam === null ? 'sem data de prova' : restam === 1 ? 'dia até a prova' : 'dias até a prova'}</p></div>
+        <div class="rounded-xl p-4 bg-yellow-400 text-indigo-950"><p class="text-2xl font-extrabold">${diasEstudoAteProva === null ? ordem.length : Math.max(0, diasEstudoAteProva)}</p><p class="text-[11px]">${diasEstudoAteProva === null ? 'dias para passar por todas as matérias' : 'dias de estudo até a prova'}</p></div>
+        <div class="rounded-xl p-4 bg-slate-100 dark:bg-slate-800 col-span-2 sm:col-span-1"><p class="text-2xl font-extrabold">${feitosTop}/${totalTop}</p><p class="text-[11px] text-slate-500 dark:text-slate-400">tópicos do edital estudados</p></div>
+      </div>
+      ${aviso ? `<p class="text-xs p-3 rounded-xl ${faltam <= (diasConteudo || 0) ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-300'}">${aviso}</p>` : ''}
+      <div>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Próximos 14 dias</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">${semana.map(cel).join('')}</div>
+        <div class="flex flex-wrap gap-3 text-[10px] text-slate-500 mt-3"><span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-indigo-600"></span>Matéria da área</span><span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-indigo-100 dark:bg-indigo-950"></span>Matéria básica</span><span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-yellow-400"></span>Revisão geral</span></div>
+      </div>
+      <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+        <p><strong>Como funciona:</strong> cada dia de estudo tem uma matéria. As matérias da sua área aparecem duas vezes mais que as básicas.</p>
+        <p>Por dia: ${METAS_HORAS[c.horas].questoes} questões, até ${METAS_HORAS[c.horas].cards} flashcards e 1 tópico do edital. A cada ${REVISAO_A_CADA} dias de estudo há um dia de revisão geral.</p>
+        <p>Se você faltar um dia, nada acumula: o cronograma segue para a próxima matéria.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="abrir('inicio')" class="${BOTAO}"><i data-lucide="play" class="w-4 h-4"></i> Ver o estudo de hoje</button>
+        <button onclick="estado.editandoCronograma = true; abrir('cronograma')" class="${BOTAO2}"><i data-lucide="settings-2" class="w-4 h-4"></i> Alterar</button>
+      </div>
+    </div>
+  </div>`;
+}
+function renderFormCronograma(c) {
+  const v = c || { prova: '', horas: 2, dias: [1, 2, 3, 4, 5] };
+  const ch = (d) => `<label class="cursor-pointer"><input type="checkbox" name="dia" value="${d}" ${v.dias.includes(d) ? 'checked' : ''} class="peer sr-only">
+      <span class="block text-center px-3 py-2.5 rounded-xl border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-yellow-400">${DIAS_SEMANA[d]}</span></label>`;
+  const hr = (h) => `<label class="cursor-pointer"><input type="radio" name="horas" value="${h}" ${Number(v.horas) === h ? 'checked' : ''} class="peer sr-only">
+      <span class="block text-center px-3 py-2.5 rounded-xl border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-yellow-400 peer-checked:text-indigo-950 peer-checked:border-yellow-400 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500">${h === 4 ? '4h ou mais' : h + 'h'}</span></label>`;
+  document.getElementById('painel').innerHTML = `<form onsubmit="salvarCronograma(event)" class="${CARTAO} space-y-6">
+    ${cabecalhoModulo('Trilha de estudos', c ? 'Alterar meu cronograma' : 'Montar meu cronograma', 'Responda três perguntas e o site monta sua semana de estudos com as matérias da sua área.')}
+    <div class="space-y-2">
+      <p class="text-sm font-bold">1. Quando é a sua prova?</p>
+      <input type="date" name="prova" value="${esc(v.prova || '')}" min="${hoje()}" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
+      <p class="text-[11px] text-slate-500">Ainda não tem data? Deixe em branco: o cronograma roda sem fim até você definir.</p>
+    </div>
+    <div class="space-y-2">
+      <p class="text-sm font-bold">2. Quanto tempo você tem por dia?</p>
+      <div class="grid grid-cols-4 gap-2 max-w-md">${[1, 2, 3, 4].map(hr).join('')}</div>
+    </div>
+    <div class="space-y-2">
+      <p class="text-sm font-bold">3. Em quais dias você estuda?</p>
+      <div class="grid grid-cols-7 gap-1.5 max-w-lg">${[1, 2, 3, 4, 5, 6, 0].map(ch).join('')}</div>
+    </div>
+    <p id="erro-cronograma" class="hidden text-xs p-3 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300"></p>
+    <div class="flex flex-wrap gap-2">
+      <button class="${BOTAO}"><i data-lucide="sparkles" class="w-4 h-4"></i> ${c ? 'Salvar alterações' : 'Montar meu cronograma'}</button>
+      ${c ? `<button type="button" onclick="estado.editandoCronograma = false; abrir('cronograma')" class="${BOTAO2}">Cancelar</button><button type="button" onclick="apagarCronograma()" class="${BOTAO2} !text-rose-600">Apagar cronograma</button>` : ''}
+    </div>
+  </form>`;
+}
+function salvarCronograma(ev) {
+  ev.preventDefault();
+  const f = ev.target;
+  const dias = [...f.querySelectorAll('input[name=dia]:checked')].map(x => Number(x.value));
+  const horas = Number((f.querySelector('input[name=horas]:checked') || {}).value || 2);
+  const prova = f.prova.value || null;
+  const erro = document.getElementById('erro-cronograma');
+  const falha = t => { erro.textContent = t; erro.classList.remove('hidden'); };
+  if (!dias.length) return falha('Escolha pelo menos um dia da semana.');
+  if (prova && prova < hoje()) return falha('A data da prova não pode ser no passado.');
+  const d = ler(); const antigo = d.cronograma;
+  // Mantém o início se só mudou a data da prova ou as horas, para a ordem das matérias não recomeçar.
+  const mesmaBase = antigo && antigo.areaId === estado.areaId && JSON.stringify([...antigo.dias].sort()) === JSON.stringify([...dias].sort());
+  d.cronograma = { areaId: estado.areaId, prova, horas, dias, inicio: mesmaBase ? antigo.inicio : hoje() };
+  salvar(d);
+  estado.editandoCronograma = false;
+  abrir('cronograma');
+}
+function apagarCronograma() {
+  if (!confirm('Apagar seu cronograma? As tarefas do dia voltam a ser automáticas.')) return;
+  const d = ler(); delete d.cronograma; salvar(d);
+  estado.editandoCronograma = false; abrir('inicio');
+}

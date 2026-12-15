@@ -50,8 +50,8 @@ function renderPlanos() {
     if (id === 'mensal' && ass && ass.renova && ass.status === 'ativa') return `<button disabled class="${BOTAO} w-full opacity-50 cursor-not-allowed">Renova sozinho</button>`;
     return `<button onclick="comecarCompra('${id}')" class="${BOTAO} w-full">${atual ? (atual === id ? 'Renovar' : 'Mudar para este') : 'Assinar'}</button>`;
   };
-  const cartao = (id, titulo, preco, linhas, destaque) => `<div class="${CARTAO} flex flex-col justify-between gap-5 relative ${destaque ? 'ring-2 ring-indigo-500' : ''}">
-    ${destaque ? `<span class="absolute -top-3 left-5 px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold uppercase tracking-wider">Melhor valor${economia ? ` • economize ${economia}%` : ''}</span>` : ''}
+  const cartao = (id, titulo, preco, linhas, destaque) => `<div class="${CARTAO} flex flex-col justify-between gap-5 relative ${destaque ? 'ring-2 ring-yellow-400' : ''}">
+    ${destaque ? `<span class="absolute -top-3 left-5 px-2.5 py-0.5 rounded-full bg-yellow-400 text-indigo-950 text-[10px] font-bold uppercase tracking-wider shadow-lg shadow-yellow-500/30">Melhor valor${economia ? ` • economize ${economia}%` : ''}</span>` : ''}
     <div><h3 class="font-bold text-sm uppercase tracking-wider text-slate-600 dark:text-slate-400">${titulo}${atual === id ? ' <span class="text-emerald-600 normal-case tracking-normal">• seu plano</span>' : ''}</h3>
       <p class="mt-1"><strong class="text-3xl font-extrabold">${brl(preco)}</strong><span class="text-sm text-slate-500"> ${id === 'mensal' ? 'por mês' : 'por ano'}</span></p>
       ${linhas.map(l => `<p class="text-sm text-slate-600 dark:text-slate-400 mt-1">${l}</p>`).join('')}</div>

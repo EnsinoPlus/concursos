@@ -108,15 +108,15 @@ def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto:
     e envia pelo Brevo. `texto` e `extra_html` já vêm em HTML seguro (escrito pelo próprio sistema)."""
     ola = "Olá" + ((", " + _html.escape(nome.split()[0])) if nome and nome.split() else "") + "!"
     html = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
-<body style="margin:0;padding:0;background:#eef1f6">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f6;padding:28px 12px">
+<body style="margin:0;padding:0;background:#f5f7ff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f7ff;padding:28px 12px">
 <tr><td align="center">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #dfe3ec;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
-    <tr><td style="background:#3730a3;background-image:linear-gradient(135deg,#4338ca,#1e1b4b);padding:22px 28px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #dbe2ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+    <tr><td style="background:#1d3fd6;padding:22px 28px;border-bottom:4px solid #facc15">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
         <td style="width:44px;vertical-align:middle"><img src="{_origem(link)}/logo-email.png" width="44" height="44" alt="" style="display:block;border:0"></td>
         <td style="padding-left:12px;color:#ffffff"><div style="font-size:16px;font-weight:bold;line-height:1.2">Ensino Plus Concursos</div>
-          <div style="font-size:12px;color:#c7d2fe;line-height:1.4">Sala de estudos para concursos</div></td>
+          <div style="font-size:12px;color:#fde047;line-height:1.4">Sala de estudos para concursos</div></td>
       </tr></table></td></tr>
     <tr><td style="padding:30px 28px 8px">
       <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#0f172a">{titulo}</h1>
@@ -125,11 +125,11 @@ def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto:
       {extra_html}
     </td></tr>
     <tr><td align="center" style="padding:14px 28px 26px">
-      <a href="{link}" style="display:inline-block;background:#4f46e5;color:#ffffff;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold;font-size:15px">{botao}</a>
+      <a href="{link}" style="display:inline-block;background:#facc15;color:#0f1a45;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold;font-size:15px">{botao}</a>
     </td></tr>
     <tr><td style="padding:0 28px 26px">
       <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b">Se o botão não abrir, copie este endereço no navegador:<br>
-        <a href="{link}" style="color:#4f46e5;word-break:break-all">{link}</a></p>
+        <a href="{link}" style="color:#1d3fd6;word-break:break-all">{link}</a></p>
     </td></tr>
     <tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px">
       <p style="margin:0 0 4px;font-size:12px;line-height:1.5;color:#475569">{aviso}</p>

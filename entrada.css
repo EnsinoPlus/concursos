@@ -14,3 +14,28 @@
   /* O cabeçalho tem duas linhas no celular: ao rolar até um bloco, ele não pode ficar escondido atrás. */
   #painel, #bloco-areas, #bloco-modulos { scroll-margin-top: 112px !important; }
 }
+
+/* ---------- Visual 2026-12: fundo com grade fina e brilho laranja (claro e escuro) ---------- */
+.fundo {
+  background-color: #f5f7ff;
+  background-image:
+    radial-gradient(700px 420px at 0% 0%, rgba(250, 204, 21, .14), transparent 70%),
+    radial-gradient(600px 400px at 100% 0%, rgba(29, 63, 214, .10), transparent 70%),
+    linear-gradient(rgba(29, 63, 214, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 63, 214, .05) 1px, transparent 1px);
+  background-size: auto, auto, 32px 32px, 32px 32px;
+  background-attachment: fixed;
+}
+.dark .fundo {
+  background-color: #0a1128;
+  background-image:
+    radial-gradient(700px 420px at 0% 0%, rgba(250, 204, 21, .08), transparent 70%),
+    radial-gradient(600px 400px at 100% 0%, rgba(71, 99, 240, .16), transparent 70%),
+    linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px);
+}
+/* Cartão clicável: leve subida e borda colorida ao passar o mouse. */
+.cartao-clicavel { transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.cartao-clicavel:hover { transform: translateY(-2px); border-color: #1d3fd6; box-shadow: 0 10px 30px -12px rgba(29, 63, 214, .40); }
+.dark .cartao-clicavel:hover { border-color: #facc15; box-shadow: 0 10px 30px -12px rgba(250, 204, 21, .25); }
+@media (prefers-reduced-motion: reduce) { .cartao-clicavel, .cartao-clicavel:hover { transition: none; transform: none; } }
