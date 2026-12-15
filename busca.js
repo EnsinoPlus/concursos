@@ -159,7 +159,7 @@ function alternarCardBusca(i) { busca.cardAberto = busca.cardAberto === i ? null
 // ---------- para onde cada resultado leva ----------
 function irBuscaModulo(id) {
   fecharBusca();
-  if (id === 'area') abrir('inicio', true); else abrir(id);
+  if (id === 'area') trocarArea(); else abrir(id);
 }
 function irBuscaMateria(m) { fecharBusca(); treinarMateria(m); if (QUESTOES.filter(q => q.materia === m).length < Math.min(LOTE_QUESTOES, totalDaMateria(m))) carregarMaisQuestoes(); }
 function irBuscaTopico(m, i) {

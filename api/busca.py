@@ -48,7 +48,8 @@ def _carregar_indice() -> list:
 
 def _materias_da_area(area: str) -> set:
     linha = consulta("""select coalesce((select materias from areas where id = %s), '{}'::text[]) ||
-                               coalesce((select array_agg(id) from materias where comum), '{}'::text[]) as m""", (area,))
+                               case when coalesce((select so_materias from areas where id = %s), false) then '{}'::text[]
+                                    else coalesce((select array_agg(id) from materias where comum), '{}'::text[]) end as m""", (area, area))
     return set(linha[0]["m"] or [])
 
 

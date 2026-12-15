@@ -399,11 +399,13 @@ def _materias() -> dict:
 def _area(d: dict):
     if not d.get("areaId"):
         return None
-    linha = consulta("select id, nome, materias from areas where id = %s", (d["areaId"],))
+    linha = consulta("select id, nome, materias, so_materias from areas where id = %s", (d["areaId"],))
     return linha[0] if linha else None
 
 
 def _materias_da_area(a, mats: dict) -> list:
+    if a and a.get("so_materias"):   # área só com as próprias matérias (sem as básicas)
+        return [m for m in (a["materias"] or []) if m in mats]
     comuns = [m for m, x in mats.items() if x["comum"]]
     return comuns + ([m for m in (a["materias"] or []) if m not in comuns and m in mats] if a else [])
 
@@ -539,10 +541,11 @@ def f_painel(u, a):
 
 def f_areas(u, a):
     mats = _materias()
-    areas = consulta("select id, nome, descricao, materias from areas order by nome")
+    areas = consulta("select id, nome, descricao, materias, so_materias from areas order by nome")
     return {"materias_basicas_de_todas_as_areas": [mats[m]["nome"] for m in mats if mats[m]["comum"]],
             "areas": [{"id": x["id"], "nome": x["nome"], "descricao": x["descricao"],
-                       "materias": [{"id": m, "nome": mats[m]["nome"]} for m in (x["materias"] or []) if m in mats and not mats[m]["comum"]]} for x in areas]}
+                       "so_estas_materias": bool(x.get("so_materias")),
+                       "materias": [{"id": m, "nome": mats[m]["nome"]} for m in (x["materias"] or []) if m in mats and (x.get("so_materias") or not mats[m]["comum"])]} for x in areas]}
 
 
 def f_escolher_area(u, a):

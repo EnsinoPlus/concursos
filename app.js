@@ -48,6 +48,7 @@ const estado = {
 function area() { return AREAS.find(a => a.id === estado.areaId) || null; }
 function materiasDaArea() {
   const a = area();
+  if (a && a.so_materias) return a.materias.filter(m => MATERIAS[m]);   // área só com as próprias matérias
   return a ? [...MATERIAS_COMUNS, ...a.materias.filter(m => !MATERIAS_COMUNS.includes(m))] : [...MATERIAS_COMUNS];
 }
 
@@ -81,6 +82,93 @@ const MODULOS = [
   { id: 'tutor', cor: 'slate', nome: 'Tutor com IA', icone: 'message-circle', grupo: 'breve', desc: 'Conversa com perguntas e correções em tempo real.' },
   { id: 'podcast', cor: 'slate', nome: 'Resumos em Áudio', icone: 'headphones', grupo: 'breve', desc: 'Resumos narrados para ouvir no trânsito ou na academia.' }
 ];
+
+// ---------- MENUS (topo no computador, barra embaixo no celular) ----------
+const MENUS = [
+  { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'redacao'] },
+  { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['cronograma', 'edital', 'recursos'] },
+  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['desempenho', 'simulado', 'pegadinhas'] }
+];
+const MAIS_USADAS = ['questoes', 'flashcards', 'edital', 'desempenho'];
+function moduloPorId(id) { return MODULOS.find(m => m.id === id); }
+function pctEdital() {
+  const marcas = marcasEdital(); let f = 0, t = 0;
+  materiasDaArea().forEach(m => { const tops = (MATERIAS[m] && MATERIAS[m].topicos) || []; t += tops.length; f += tops.filter((_, i) => marcas[m + ':' + i]).length; });
+  return t ? Math.round(f / t * 100) : 0;
+}
+// Número útil ao lado de cada ferramenta (só quando já há área escolhida).
+function infoModulo(id) {
+  if (!area()) return '';
+  try {
+    if (id === 'questoes') { const n = materiasDaArea().reduce((t, m) => t + totalDaMateria(m), 0); return n ? n.toLocaleString('pt-BR') + ' na sua área' : ''; }
+    if (id === 'flashcards') { const n = pendentes().length; return n ? n.toLocaleString('pt-BR') + ' para hoje' : 'nenhum para hoje'; }
+    if (id === 'edital') return pctEdital() + '% estudado';
+    if (id === 'desempenho') { const d = sequenciaDias(); return d + (d === 1 ? ' dia seguido' : ' dias seguidos'); }
+  } catch (e) {}
+  return '';
+}
+function itemMenu(id) {
+  const m = moduloPorId(id), info = infoModulo(id);
+  return `<button onclick="fecharMenus(); abrir('${m.id}')" class="w-full text-left flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 ${estado.modulo === m.id ? 'bg-slate-100 dark:bg-slate-800' : ''}">
+    <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${COR[m.cor] || COR.indigo}"><i data-lucide="${m.icone}" class="w-4 h-4"></i></span>
+    <span class="min-w-0"><span class="flex flex-wrap items-center gap-x-2 text-sm font-bold text-slate-900 dark:text-white">${m.nome}${info ? `<span class="text-[10px] font-bold text-indigo-600 dark:text-yellow-300">${info}</span>` : ''}</span>
+    <span class="block text-[11px] leading-snug text-slate-600 dark:text-slate-400 mt-0.5">${m.desc}</span></span>
+  </button>`;
+}
+function grupoMenu(g, comTitulo) {
+  return `<div>${comTitulo ? `<p class="px-2.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">${g.nome}</p>` : ''}${g.itens.map(itemMenu).join('')}</div>`;
+}
+function menuDoModulo(id) { const g = MENUS.find(x => x.itens.includes(id)); return g ? g.id : id; }
+function renderMenus() {
+  const atual = menuDoModulo(estado.modulo);
+  const ativo = 'bg-white/20 dark:bg-slate-800';
+  const topo = document.getElementById('menu-topo');
+  const aberto = topo && topo.querySelector('[data-painel]:not([hidden])');
+  if (topo) topo.innerHTML = `<button onclick="fecharMenus(); abrir('inicio')" class="px-3 py-2 rounded-xl inline-flex items-center gap-1.5 hover:bg-white/15 dark:hover:bg-slate-800 ${atual === 'inicio' ? ativo : ''}"><i data-lucide="home" class="w-4 h-4"></i>Início</button>` +
+    MENUS.map(g => `<div class="relative" data-menu><button onclick="alternarMenu('${g.id}')" class="px-3 py-2 rounded-xl inline-flex items-center gap-1.5 hover:bg-white/15 dark:hover:bg-slate-800 ${atual === g.id ? ativo : ''}">${g.nome}<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+      <div id="menu-${g.id}" data-painel hidden class="absolute left-0 top-full mt-2 w-[380px] p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl text-slate-900 dark:text-slate-100 font-normal"></div></div>`).join('');
+  if (aberto) alternarMenu(aberto.id.replace('menu-', ''));   // mantém aberto o menu que o aluno abriu
+  const barra = document.getElementById('barra-celular');
+  if (barra) barra.innerHTML = [{ id: 'inicio', nome: 'Início', icone: 'home' }, ...MENUS].map(g => `<button onclick="${g.id === 'inicio' ? "fecharMenus(); abrir('inicio')" : `abrirFolhaMenu('${g.id}')`}" class="flex flex-col items-center gap-1 py-2.5 ${atual === g.id ? 'text-indigo-600 dark:text-yellow-300' : 'text-slate-500 dark:text-slate-400'}"><i data-lucide="${g.icone}" class="w-5 h-5"></i>${g.nome}</button>`).join('');
+}
+function alternarMenu(id) {
+  const p = document.getElementById('menu-' + id); if (!p) return;
+  const abrirEste = p.hidden;
+  fecharMenus();
+  if (abrirEste) { p.innerHTML = grupoMenu(MENUS.find(g => g.id === id)); p.hidden = false; icones(); }
+}
+function fecharMenus() { document.querySelectorAll('[data-painel]').forEach(p => { p.hidden = true; }); fecharFolha(); }
+document.addEventListener('click', e => { if (!e.target.closest('[data-menu]')) document.querySelectorAll('[data-painel]').forEach(p => { p.hidden = true; }); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenus(); });
+// Janela que sobe de baixo no celular e fica no meio da tela no computador.
+function abrirFolha(titulo, html) {
+  fecharFolha();
+  const el = document.createElement('div');
+  el.id = 'folha';
+  el.className = 'fixed inset-0 z-[70] flex items-end xl:items-center justify-center bg-slate-950/60 xl:p-6';
+  el.onclick = e => { if (e.target === el) fecharFolha(); };
+  el.innerHTML = `<div role="dialog" aria-label="${titulo}" class="w-full xl:max-w-4xl max-h-[85vh] overflow-y-auto rounded-t-3xl xl:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 pb-6 shadow-2xl text-slate-900 dark:text-slate-100">
+    <div class="flex items-center justify-between mb-2"><h2 class="text-base font-extrabold px-2.5">${titulo}</h2><button onclick="fecharFolha()" aria-label="Fechar" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button></div>${html}</div>`;
+  document.body.appendChild(el);
+  icones();
+}
+function fecharFolha() { const f = document.getElementById('folha'); if (f) f.remove(); }
+function abrirFolhaMenu(id) { const g = MENUS.find(x => x.id === id); abrirFolha(g.nome, `<div class="xl:max-w-md">${grupoMenu(g)}</div>`); }
+function abrirTodasFerramentas() {
+  const breve = MODULOS.filter(m => m.grupo === 'breve').map(m => m.nome).join(' e ');
+  abrirFolha('Todas as ferramentas', `<div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">${MENUS.map(g => grupoMenu(g, true)).join('')}</div>
+    ${breve ? `<p class="px-2.5 pt-3 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`);
+}
+// Botão "Área" do topo: sem área, leva à escolha na tela inicial; com área, abre a lista para trocar.
+function trocarArea() {
+  if (!area()) { abrir('inicio', true); return; }
+  abrirFolha('Trocar de área', `<div class="grid sm:grid-cols-2 gap-2">${AREAS.map(x => {
+    const sel = x.id === estado.areaId;
+    return `<button onclick="fecharFolha(); escolherArea('${x.id}')" class="text-left p-3 rounded-xl border ${sel ? 'border-indigo-600 dark:border-yellow-400 bg-indigo-50 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'}">
+      <span class="flex items-center gap-2.5"><span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${COR[x.cor] || COR.indigo}"><i data-lucide="${x.icone}" class="w-4 h-4"></i></span><strong class="text-sm">${x.nome}</strong>${sel ? '<span class="ml-auto text-[10px] font-bold text-indigo-600 dark:text-yellow-300">ATUAL</span>' : ''}</span>
+      <span class="block text-[11px] text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">${x.descricao}</span></button>`;
+  }).join('')}</div>`);
+}
 
 // ---------- TESTE GRÁTIS E PLANO ----------
 // Quem decide é o servidor (api/main.py, situacao_acesso). Aqui só mostramos o resultado.
@@ -125,6 +213,11 @@ function abrir(modulo, rolarParaAreas) {
   }[modulo] || renderInicio;
   render();
   renderLateral();
+  // Tela inicial com área escolhida ocupa a largura toda (sem a coluna da direita).
+  const cheia = estado.modulo === 'inicio' && !!area();
+  const pn = document.getElementById('painel'), lt = document.getElementById('lateral');
+  pn.classList.toggle('lg:col-span-8', !cheia); pn.classList.toggle('lg:col-span-12', cheia); lt.hidden = cheia;
+  if (trocouDeTela) fecharMenus();   // redesenho em segundo plano não fecha a janela aberta
   atualizarCabecalho();
   icones();
   if (rolarParaAreas) { const el = document.getElementById('bloco-areas'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -136,6 +229,7 @@ function atualizarCabecalho() {
   mostrarCronometro();
   const a = area();
   document.getElementById('label-area').textContent = a ? `Área: ${a.nome}` : 'Escolha sua área';
+  renderMenus();
 }
 function escolherArea(id) {
   const mudou = estado.areaId !== id;
@@ -160,8 +254,8 @@ function cabecalhoModulo(rotulo, titulo, sub) {
 const AREA_FOCO = 'trabalhista';   // área em destaque na página inicial
 function cartaoFoco(x) {
   const sel = x.id === estado.areaId;
-  const especificas = x.materias.filter(m => MATERIAS[m] && !MATERIAS_COMUNS.includes(m));
-  const comuns = MATERIAS_COMUNS.filter(m => MATERIAS[m]);
+  const especificas = x.materias.filter(m => MATERIAS[m] && (x.so_materias || !MATERIAS_COMUNS.includes(m)));
+  const comuns = x.so_materias ? [] : MATERIAS_COMUNS.filter(m => MATERIAS[m]);
   const total = [...comuns, ...especificas].reduce((t, m) => t + totalDaMateria(m), 0);
   return `<div class="rounded-2xl border-2 ${sel ? 'border-indigo-600 dark:border-yellow-400' : 'border-indigo-500/60'} bg-white/90 dark:bg-slate-900/90 p-5 sm:p-6 space-y-4 shadow-sm">
     <div class="flex items-start gap-3">
@@ -174,7 +268,7 @@ function cartaoFoco(x) {
     </div>
     <div class="flex flex-wrap gap-1.5">${especificas.map(m => `<span class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">${MATERIAS[m].nome}</span>`).join('')}</div>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      ${total ? `<p class="text-sm"><strong>${total.toLocaleString('pt-BR')} questões</strong> nessas matérias e nas básicas</p>` : '<span></span>'}
+      ${total ? `<p class="text-sm"><strong>${total.toLocaleString('pt-BR')} questões</strong> ${x.so_materias ? (especificas.length > 1 ? 'nessas matérias' : 'nesta matéria') : 'nessas matérias e nas básicas'}</p>` : '<span></span>'}
       <button onclick="escolherArea('${x.id}')" class="${BOTAO} w-full sm:w-auto">${sel ? 'Ir para a mesa de estudos' : 'Estudar esta área'}</button>
     </div>
   </div>`;
@@ -220,23 +314,17 @@ function renderInicio() {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${cardsArea}</div>
     </div>`;
 
-  const card = m => {
-    const breve = m.grupo === 'breve';
-    const cor = COR[m.cor] || COR.indigo;
-    const extra = m.id === 'flashcards' && a ? (() => { const n = pendentes().length; return n ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">${n.toLocaleString('pt-BR')} para hoje</span>` : ''; })() : '';
-    const miolo = `
-        <div class="flex items-center justify-between gap-2">
-          <span class="w-10 h-10 rounded-xl flex items-center justify-center ${cor}"><i data-lucide="${m.icone}" class="w-5 h-5"></i></span>
-          ${breve ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Em breve</span>' : extra}
-        </div>
-        <h3 class="text-sm font-bold text-slate-900 dark:text-white mt-3">${m.nome}</h3>
-        <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-1">${breve ? `${m.desc} Estamos preparando este recurso.` : m.desc}</p>
-        ${breve ? '' : '<span class="mt-3 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-yellow-300">Abrir <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></span>'}`;
-    return breve
-      ? `<div class="${CARTAO} !p-5 opacity-60">${miolo}</div>`
-      : `<button onclick="abrir('${m.id}')" class="${CARTAO} !p-5 cartao-clicavel text-left flex flex-col">${miolo}</button>`;
+  const atalho = id => {
+    const m = moduloPorId(id), info = infoModulo(id);
+    return `<button onclick="abrir('${m.id}')" class="${CARTAO} !p-4 cartao-clicavel text-left flex items-start gap-3">
+      <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${COR[m.cor] || COR.indigo}"><i data-lucide="${m.icone}" class="w-5 h-5"></i></span>
+      <span class="min-w-0"><span class="block text-sm font-bold text-slate-900 dark:text-white">${m.nome}</span>
+      ${info ? `<span class="block text-[11px] font-bold text-indigo-600 dark:text-yellow-300">${info}</span>` : ''}
+      <span class="block text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-1">${m.desc}</span></span>
+    </button>`;
   };
-  const grupo = (g, titulo) => `<div class="space-y-3"><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">${titulo}</h3><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">${MODULOS.filter(m => m.grupo === g).map(card).join('')}</div></div>`;
+  const outras = MODULOS.filter(m => m.grupo !== 'breve' && !MAIS_USADAS.includes(m.id)).map(m => m.nome);
+  const breve = MODULOS.filter(m => m.grupo === 'breve').map(m => m.nome).join(' e ');
 
   const data = typeof hojePorExtenso === 'function' ? hojePorExtenso() : '';
   const nome = primeiroNome();
@@ -261,6 +349,8 @@ function renderInicio() {
     : { titulo: 'Comece pelo Caderno de Questões', texto: 'Resolva a primeira questão e acompanhe aqui o seu progresso.', botao: 'Começar', modulo: 'questoes' };
 
   document.getElementById('painel').innerHTML = `
+    <div class="grid lg:grid-cols-2 gap-6 items-start">
+    <div class="space-y-4 min-w-0">
     <div class="rounded-2xl p-6 sm:p-8 relative overflow-hidden bg-indigo-600 dark:bg-indigo-700 text-white shadow-xl shadow-indigo-600/25">
       <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/25 blur-2xl"></div>
       <p class="relative text-xs font-semibold text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300"></span>${data}</p>
@@ -272,7 +362,11 @@ function renderInicio() {
         ${numeroDestaque(p.dias + (p.dias === 1 ? ' dia' : ' dias'), 'seguidos estudando', 'text-white', 'text-indigo-100')}
         ${numeroDestaque(p.cards.toLocaleString('pt-BR'), 'flashcards para hoje', 'text-yellow-300', 'text-indigo-100')}
       </div>
+      ${typeof fraseDoDia === 'function' ? `<p class="relative mt-5 pt-4 border-t border-white/20 text-sm italic text-indigo-100">“${esc(fraseDoDia())}”</p>` : ''}
     </div>
+    ${typeof cartaoClaude === 'function' ? `<div class="hidden lg:block">${cartaoClaude()}</div>` : ''}
+    </div>
+    <div class="space-y-4 min-w-0">
     ${typeof blocoEstudoDeHoje === 'function' ? blocoEstudoDeHoje() : `<div class="rounded-2xl p-5 bg-yellow-400 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-yellow-500/20">
       <div class="min-w-0">
         <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800">${p.total ? 'Continue de onde parou' : 'Primeiro passo'}</p>
@@ -281,12 +375,19 @@ function renderInicio() {
       </div>
       <button onclick="abrir('${continuar.modulo}')" class="toque shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2">${continuar.botao} <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
     </div>`}
-    <div id="bloco-modulos" class="space-y-6 scroll-mt-24">
-      ${grupo('pratica', 'Prática diária')}
-      ${grupo('estrategia', 'Estratégia e apoio')}
-      ${grupo('breve', 'Em desenvolvimento')}
     </div>
-    ${blocoAreas}`;
+    </div>
+    <div id="bloco-modulos" class="space-y-3 pt-2 scroll-mt-24">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mais usadas</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">${MAIS_USADAS.map(atalho).join('')}</div>
+      <button onclick="abrirTodasFerramentas()" class="w-full text-left p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-white/60 dark:hover:bg-slate-900/60 flex items-center gap-3">
+        <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-yellow-300"><i data-lucide="layout-grid" class="w-5 h-5"></i></span>
+        <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-indigo-600 dark:text-yellow-300">Todas as ferramentas</span><span class="block text-xs text-slate-600 dark:text-slate-400">Também: ${outras.join(', ')}.</span></span>
+        <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+      </button>
+    </div>
+    ${typeof cartaoClaude === 'function' ? `<div class="lg:hidden">${cartaoClaude()}</div>` : ''}
+    ${breve ? `<p class="text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`;
 }
 
 // ---------- QUESTÕES ----------

@@ -135,10 +135,46 @@ async function abaResumo() {
     ${bloco('Alunos com progresso', r.alunos_com_progresso, 'têm o progresso guardado na conta')}
     ${bloco('Respostas registradas', r.respostas_total, 'em questões respondidas pelos alunos')}
   </div>
+  <div id="bloco-poucas" class="mt-4"></div>
   <div id="bloco-lembretes" class="mt-4"></div>
   <div id="bloco-funil" class="mt-4"></div>`);
+  mostrarPoucas();
   mostrarLembretes();
   mostrarFunil(30);
+}
+
+// Aviso: matérias com poucas questões (o mínimo fica guardado neste navegador).
+async function mostrarPoucas(minimo) {
+  const el = document.getElementById('bloco-poucas'); if (!el) return;
+  minimo = minimo || Number(localStorage.getItem('admin-minimo-questoes')) || 100;
+  localStorage.setItem('admin-minimo-questoes', minimo);
+  let r;
+  try { r = await api('/admin/questoes-poucas?minimo=' + minimo); } catch (e) { el.innerHTML = `<p class="text-xs text-rose-600">Aviso de matérias com poucas questões: ${esc(e.message)}</p>`; return; }
+  const mats = r.materias;
+  const linhas = mats.map((m, i) => {
+    const pct = Math.min(100, Math.round(m.total / minimo * 100));
+    return `<div class="${i >= 6 ? 'poucas-extra hidden ' : ''}grid sm:grid-cols-[1fr_auto] gap-2 items-center py-2.5 border-t border-slate-200 dark:border-slate-800">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-baseline gap-x-2"><strong class="text-sm">${esc(m.nome)}</strong>
+          <span class="text-xs font-bold ${m.total < minimo / 2 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}">${m.total} de ${minimo}</span></div>
+        <div class="w-full max-w-md h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full mt-1.5 overflow-hidden"><div class="h-full rounded-full ${m.total < minimo / 2 ? 'bg-rose-500' : 'bg-amber-500'}" style="width:${pct}%"></div></div>
+        <p class="text-[11px] text-slate-500 mt-1">${m.comum ? 'Básica: vale para todas as áreas' : 'Usada em: ' + esc((m.areas || []).join(', '))}</p>
+      </div>
+      <button data-n="${esc(m.nome).replace(/"/g, '&quot;')}" data-id="${m.id}" onclick="formQAPI({ materia: this.dataset.n, destino: this.dataset.id, paginas: ${Math.min(60, Math.max(1, Math.ceil((minimo - m.total) / 10)))} })" class="${BOTAO2} justify-self-start sm:justify-self-end"><i data-lucide="cloud-download" class="w-4 h-4"></i>Importar da QAPI</button>
+    </div>`;
+  }).join('');
+  const areas = r.areas.map(a => `<span class="text-[11px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800" title="${a.proprias} próprias + ${a.basicas} básicas"><strong>${esc(a.nome)}</strong> ${a.proprias} próprias</span>`).join(' ');
+  el.innerHTML = `<div class="${CARTAO} space-y-3">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 class="font-extrabold flex items-center gap-2"><i data-lucide="alert-triangle" class="w-5 h-5 ${mats.length ? 'text-amber-500' : 'text-emerald-500'}"></i>Matérias com poucas questões
+        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${mats.length ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'}">${mats.length || 'NENHUMA'}</span></h2>
+        <p class="text-xs text-slate-500 mt-1">Matérias das áreas (e as básicas) abaixo do mínimo. O botão abre a importação da QAPI já com a matéria e as páginas que faltam; confira o nome antes de importar.</p></div>
+      <label class="text-xs font-bold">Mínimo <select onchange="mostrarPoucas(+this.value)" class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">${[50, 100, 200, 300, 500].map(n => `<option ${n === minimo ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    </div>
+    ${mats.length ? `<div>${linhas}</div>${mats.length > 6 ? `<button onclick="document.querySelectorAll('.poucas-extra').forEach(x => x.classList.toggle('hidden')); this.textContent = this.textContent.startsWith('Ver') ? 'Mostrar só as 6 mais fracas' : 'Ver todas (${mats.length})'" class="text-xs font-bold text-indigo-600 dark:text-indigo-400">Ver todas (${mats.length})</button>` : ''}` : `<p class="text-sm text-emerald-700 dark:text-emerald-400">Todas as matérias têm ${minimo} questões ou mais.</p>`}
+    <div class="pt-2 border-t border-slate-200 dark:border-slate-800"><p class="text-[11px] font-bold uppercase text-slate-500 mb-1.5">Questões próprias de cada área (fora as básicas)</p><div class="flex flex-wrap gap-1.5">${areas}</div></div>
+  </div>`;
+  icones();
 }
 
 // Lembrete por e-mail para quem ainda não estudou no dia.
@@ -772,7 +808,7 @@ async function importarAgora() {
 // O servidor busca as questões na QAPI (com a chave guardada lá) e grava no banco.
 // Cada página = 1 cota (R$ 0,01) e traz até 10 questões; textos de apoio custam 1 cota cada, uma vez só.
 // Importar de novo a mesma matéria continua de onde parou e não repete questões.
-async function formQAPI() {
+async function formQAPI(pre) {
   let s = { materias: [], configurada: true }, feitas = [];
   try { [s, feitas] = await Promise.all([api('/admin/qapi/sugestoes'), api('/admin/qapi/importacoes')]); } catch (e) { aviso(e.message, true); return; }
   const progresso = {};
@@ -797,6 +833,11 @@ async function formQAPI() {
     <p class="text-[11px] text-slate-500">As questões entram como <strong>não revisadas</strong> e mostram "Questões fornecidas por QAPI" para o aluno, como pedem os termos da QAPI. Depois, inclua a matéria nas áreas certas (aba Áreas).</p>
     <div class="flex justify-end gap-2"><button type="button" onclick="fecharModal()" class="${BOTAO2}">Fechar</button><button id="qp-botao" onclick="importarQAPI()" class="${BOTAO}" ${s.configurada ? '' : 'disabled'}>Importar</button></div>
   </div>`);
+  if (pre) {   // veio do aviso de matérias com poucas questões
+    document.getElementById('qp-materia').value = pre.materia || '';
+    document.getElementById('qp-destino').value = pre.destino || '';
+    const pg = document.getElementById('qp-paginas'); pg.value = pre.paginas || 10; pg.dispatchEvent(new Event('input'));
+  }
 }
 async function importarQAPI() {
   const v = id => document.getElementById(id).value.trim();
@@ -812,6 +853,7 @@ async function importarQAPI() {
       <p>${r.repetidas} já existiam • ${r.ignoradas} ignoradas (incompletas) • ${r.cotas} cotas usadas (R$ ${(r.cotas * 0.01).toFixed(2).replace('.', ',')})</p>
       <p>A QAPI tem ${r.total_na_qapi ?? '?'} questões com esse filtro. ${r.paginas_restantes ? `Faltam ${r.paginas_restantes} páginas: clique em Importar de novo para continuar.` : 'Todas já foram buscadas.'}</p></div>`;
     MATERIAS = await fetch(API + '/materias').then(x => x.json());
+    if (document.getElementById('bloco-poucas')) mostrarPoucas();   // atualiza o aviso do Resumo
   } catch (e) { res.innerHTML = ''; aviso(e.message, true); }
   botao.disabled = false; botao.textContent = 'Importar';
 }

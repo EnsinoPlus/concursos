@@ -141,7 +141,8 @@ def saude():
 
 @app.get("/api/areas")
 def areas():
-    return consulta("select id, nome, icone, cor, descricao, cargos, materias from areas order by nome")
+    # so_materias: a área mostra só as matérias dela, sem as básicas (ex.: área só de Língua Portuguesa).
+    return consulta("select id, nome, icone, cor, descricao, cargos, materias, so_materias from areas order by nome")
 
 
 @app.get("/api/materias")
@@ -179,8 +180,9 @@ def questoes(
         filtros.append("q.materia = %s")
         params.append(materia)
     if area:
-        filtros.append("(q.materia = any((select materias from areas where id = %s)::text[]) or m.comum)")
-        params.append(area)
+        filtros.append("""(q.materia = any((select materias from areas where id = %s)::text[])
+                          or (m.comum and not coalesce((select so_materias from areas where id = %s), false)))""")
+        params += [area, area]
     if excluir:
         ids = [i for i in excluir.split(",") if i][:500]
         filtros.append("not (q.id = any(%s))")
@@ -316,14 +318,22 @@ def flashcards(request: Request, materia: str | None = None, area: str | None = 
         filtros.append("f.materia = %s")
         params.append(materia)
     if area:
-        filtros.append("(f.materia = any((select materias from areas where id = %s)::text[]) or m.comum)")
-        params.append(area)
+        filtros.append("""(f.materia = any((select materias from areas where id = %s)::text[])
+                          or (m.comum and not coalesce((select so_materias from areas where id = %s), false)))""")
+        params += [area, area]
     where = ("where " + " and ".join(filtros)) if filtros else ""
     return consulta(
         f"select f.id, f.materia, f.frente, f.verso from flashcards f join materias m on m.id = f.materia {where} order by f.id",
         params,
     )
 
+
+# Coluna das áreas que mostram só as próprias matérias (sem as básicas).
+try:
+    with pool.connection() as _c:
+        _c.execute("alter table areas add column if not exists so_materias boolean not null default false")
+except Exception as _e:
+    print("aviso: coluna so_materias:", _e)
 
 # Assinaturas e cobrança pelo Asaas (assinaturas.py). As tabelas são criadas na partida.
 from assinaturas import rota as _rota_assinaturas, preparar_tabelas as _preparar_assinaturas  # noqa: E402

@@ -142,6 +142,24 @@ def funil(request: Request, dias: int = Query(30, ge=0, le=3650)):
         from base""", (dias, dias))[0]
 
 
+@rota.get("/questoes-poucas")
+def questoes_poucas(request: Request, minimo: int = Query(100, ge=1, le=5000)):
+    """Matérias usadas por alguma área (ou básicas) com menos de `minimo` questões, e o total de cada área."""
+    exigir_admin(request)
+    mats = consulta("""select m.id, m.nome, m.comum, (select count(*) from questoes q where q.materia = m.id)::int as total,
+                             coalesce((select array_agg(a.nome order by a.nome) from areas a where m.id = any(a.materias)), '{}') as areas
+                      from materias m
+                      where m.comum or exists (select 1 from areas a where m.id = any(a.materias))
+                      order by total, m.nome""")
+    basicas = sum(m["total"] for m in mats if m["comum"])
+    areas = consulta("""select a.id, a.nome, coalesce((select count(*) from questoes q join materias m on m.id = q.materia
+                                where q.materia = any(a.materias) and not m.comum), 0)::int as proprias
+                         from areas a order by a.nome""")
+    for a in areas:
+        a["basicas"], a["total"] = basicas, a["proprias"] + basicas
+    return {"minimo": minimo, "materias": [m for m in mats if m["total"] < minimo], "areas": areas}
+
+
 # ---------- alunos ----------
 @rota.get("/alunos")
 def alunos(request: Request, busca: str = "", limite: int = Query(50, ge=1, le=200), pagina: int = Query(0, ge=0)):
