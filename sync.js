@@ -73,11 +73,14 @@ function adotarProgresso(remoto, aviso) {
   if (usuario && antigo._dono === usuario.id && antigo.gabaritos) novo.gabaritos = antigo.gabaritos;
   salvarOriginal(novo);
   snapshotSync = JSON.stringify(cargaSync(novo));
+  const areaMudou = estado.areaId !== (novo.areaId || null);
   estado.areaId = novo.areaId || null;
   estado.qIdx = 0; estado.filtroMateria = 'todas';
   aplicarGabaritos();
   const redesenhar = () => abrir(estado.modulo);
-  if (usandoAPI) completarGabaritos().then(redesenhar); else redesenhar();
+  // A área veio da conta (outro aparelho): as questões dela ainda não foram buscadas neste aparelho.
+  if (usandoAPI && areaMudou) { carregarQuestoesArea(); redesenhar(); }
+  else if (usandoAPI) completarGabaritos().then(redesenhar); else redesenhar();
   if (aviso && typeof avisoPerfil === 'function') avisoPerfil(aviso);
 }
 

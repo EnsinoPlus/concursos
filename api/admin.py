@@ -121,6 +121,27 @@ def resumo(request: Request):
            from progresso) as respostas_total""")[0]
 
 
+@rota.get("/funil")
+def funil(request: Request, dias: int = Query(30, ge=0, le=3650)):
+    """Jornada dos alunos que criaram conta no período (dias=0: desde o começo). Administradores ficam de fora."""
+    exigir_admin(request)
+    return consulta("""with base as (
+            select c.id, c.confirmado_em, a.id as aluno, p.dados,
+                   a.plano in ('mensal', 'anual') or exists (select 1 from assinaturas s where s.aluno_id = c.id and s.status = 'ativa') as assinou
+            from contas c left join alunos a on a.id = c.id left join progresso p on p.aluno_id = c.id
+            where (%s = 0 or c.criado_em > now() - %s * interval '1 day')
+              and not exists (select 1 from admins ad where ad.id = c.id))
+        select count(*) as criaram_conta,
+               count(*) filter (where confirmado_em is not null) as confirmaram_email,
+               count(*) filter (where aluno is not null) as entraram,
+               count(*) filter (where dados->>'areaId' is not null) as escolheram_area,
+               count(*) filter (where dados ? 'cronograma') as montaram_cronograma,
+               count(*) filter (where dados->'respostas' is not null and dados->'respostas' <> '{}'::jsonb) as responderam_questao,
+               count(*) filter (where jsonb_typeof(dados->'dias') = 'array' and jsonb_array_length(dados->'dias') >= 2) as voltaram_outro_dia,
+               count(*) filter (where assinou) as assinaram
+        from base""", (dias, dias))[0]
+
+
 # ---------- alunos ----------
 @rota.get("/alunos")
 def alunos(request: Request, busca: str = "", limite: int = Query(50, ge=1, le=200), pagina: int = Query(0, ge=0)):

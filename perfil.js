@@ -60,6 +60,8 @@ function renderPerfil() {
       </div>
     </form>
 
+    <div id="perfil-lembrete" class="pt-5 border-t border-slate-200 dark:border-slate-800">${htmlLembrete()}</div>
+
     <form onsubmit="trocarSenha(event)" class="pt-5 border-t border-slate-200 dark:border-slate-800 grid sm:grid-cols-3 gap-3 items-end">
       <h3 class="sm:col-span-3 font-bold text-sm">Alterar senha</h3>
       <label class="text-xs font-bold sm:col-span-3">Senha atual<input name="s0" type="password" required class="${campo} mt-1" autocomplete="current-password"></label>
@@ -69,6 +71,36 @@ function renderPerfil() {
       <p class="sm:col-span-3 text-[11px] text-slate-500">A senha é a que você usa para entrar nesta página.</p>
     </form>
   </div>`;
+  carregarLembrete();
+}
+
+// Lembrete de estudo por e-mail (o aluno liga ou desliga). Guardado em memória: a tela do perfil é
+// redesenhada várias vezes enquanto carrega, e cada desenho já sai com a opção.
+let lembreteInfo = null;
+function htmlLembrete() {
+  if (!lembreteInfo) return '';
+  return `<label class="flex items-start gap-3 cursor-pointer">
+      <input type="checkbox" ${lembreteInfo.receber ? 'checked' : ''} onchange="mudarLembrete(this)" class="w-5 h-5 mt-0.5 rounded">
+      <span><span class="block font-bold text-sm">Lembrete de estudo por e-mail</span>
+      <span class="block text-xs text-slate-600 dark:text-slate-400">Nos dias em que você ainda não estudou, mandamos um e-mail por volta das ${lembreteInfo.hora}h com o seu estudo do dia. No máximo um por dia.</span></span>
+    </label>`;
+}
+async function carregarLembrete() {
+  if (lembreteInfo || !tokenAtual) return;
+  try {
+    const r = await fetch(API + '/lembretes/meu', { headers: { Authorization: 'Bearer ' + tokenAtual } });
+    if (!r.ok) return;
+    lembreteInfo = await r.json();
+    const el = document.getElementById('perfil-lembrete'); if (el) el.innerHTML = htmlLembrete();
+  } catch (e) {}
+}
+async function mudarLembrete(caixa) {
+  try {
+    const r = await fetch(API + '/lembretes/meu', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenAtual }, body: JSON.stringify({ receber: caixa.checked }) });
+    if (!r.ok) throw new Error();
+    if (lembreteInfo) lembreteInfo.receber = caixa.checked;
+    avisoPerfil(caixa.checked ? 'Lembrete ligado.' : 'Lembrete desligado.');
+  } catch (e) { caixa.checked = !caixa.checked; avisoPerfil('Não foi possível salvar agora.', true); }
 }
 
 function avisoPerfil(msg, erro) {

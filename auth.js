@@ -184,7 +184,7 @@ function telaApresentacao(form) {
       <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Como funciona</p>
       <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Comece a estudar em 3 passos</h2>
       <div class="grid md:grid-cols-3 gap-4 mt-8">
-        ${passo(1, 'Escolha sua área', 'Trabalhista é o nosso foco, mas há outras áreas. A sala mostra só as matérias que caem no seu concurso.')}
+        ${passo(1, 'Escolha sua área', 'Trabalhista, Administrativa, Bancária, Saúde e outras. A sala mostra só as matérias que caem no seu concurso.')}
         ${passo(2, 'Monte seu cronograma', 'Diga a data da prova, as horas por dia e os dias da semana. O site distribui as matérias para você.')}
         ${passo(3, 'Siga o estudo de hoje', 'Questões, flashcards e um tópico do edital por dia. Você acompanha a evolução no desempenho.')}
       </div>
@@ -205,7 +205,7 @@ function telaApresentacao(form) {
     <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Perguntas frequentes</h2>
     <div class="space-y-3 mt-8">
       ${teste ? duvida('Preciso de cartão para testar?', `Não. Ao criar a conta você usa tudo grátis por ${teste}. Depois, se gostar, escolhe um plano.`) : ''}
-      ${duvida('Para quais concursos serve?', 'O foco são os concursos trabalhistas: TRT, TST, MPT e Auditoria-Fiscal do Trabalho. Também há outras áreas, e as matérias básicas (Português, Raciocínio Lógico, Informática e outras) valem para todas.')}
+      ${duvida('Para quais concursos serve?', 'Para concursos de várias áreas: Trabalhista (TRT, TST, MPT), Administrativa, Bancária, Fiscal e Controle, Jurídica e Tribunais, Policial, Saúde, Educação e Tecnologia da Informação. As matérias básicas (Português, Raciocínio Lógico, Informática e outras) valem para todas.')}
       ${duvida('Funciona no celular?', 'Sim. O site funciona no navegador do celular, do tablet e do computador. Você também pode adicionar o atalho na tela inicial do celular.')}
       ${duvida('Posso estudar pelo Claude, ChatGPT ou Gemini?', 'Sim. Conecte sua conta seguindo os passos da seção "Estude conversando com o Claude ou outra IA". O mesmo endereço funciona em qualquer IA que aceite conectores MCP (depende do plano de cada uma). A IA passa questões, revisa flashcards e mostra o estudo de hoje, e tudo fica salvo no seu progresso.')}
       ${duvida('Meu progresso fica salvo?', 'Sim. Questões respondidas, flashcards, edital e cronograma ficam salvos na sua conta e aparecem em qualquer aparelho em que você entrar.')}
@@ -276,7 +276,7 @@ function telaLogin(msg, tipo) {
         ${aviso}
         ${corpo}
       </form>
-      ${modoLogin === 'entrar' || modoLogin === 'criar' ? `<p class="text-xs text-slate-500 mt-4">Foco em concursos trabalhistas: TRT, TST, MPT e Auditoria-Fiscal do Trabalho. Também há outras áreas.${modoLogin === 'entrar' && cobrancaAtiva && diasDeTeste ? ` ${subtitulo}` : ''}</p>` : ''}
+      ${modoLogin === 'entrar' || modoLogin === 'criar' ? `<p class="text-xs text-slate-500 mt-4">Concursos trabalhistas, administrativos, bancários, fiscais, da saúde e de outras áreas.${modoLogin === 'entrar' && cobrancaAtiva && diasDeTeste ? ` ${subtitulo}` : ''}</p>` : ''}
     </div>
     <div class="w-full max-w-md mx-auto lg:mx-0">
       <p class="text-xs font-semibold text-indigo-600 dark:text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>${hojePorExtenso()}</p>
@@ -306,8 +306,11 @@ async function enviarLogin(ev) {
     if (modoLogin === 'entrar') {
       definirSessao(await apiConta('/entrar', { email, senha }));
     } else if (modoLogin === 'criar') {
-      const r = await apiConta('/criar', { nome: valor('login-nome').trim(), email, senha });
-      trocarModo('entrar', r.mensagem + ' Abra o e-mail e clique no botão para confirmar.', 'ok');
+      await apiConta('/criar', { nome: valor('login-nome').trim(), email, senha });
+      trocarModo('entrar', `Conta criada! Enviamos o link de confirmação para ${email}. Abra o e-mail e clique no botão para confirmar. Não chegou em alguns minutos? Confira a caixa de spam ou peça outro link.`, 'ok');
+      const campo = document.getElementById('login-email'); if (campo) campo.value = email;
+      const div = document.querySelector('#tela-login form > div:last-child');
+      if (div) div.insertAdjacentHTML('beforeend', `<button type="button" onclick="trocarModo('reenviar')">Reenviar confirmação</button>`);
     } else if (modoLogin === 'recuperar') {
       await apiConta('/recuperar', { email });
       trocarModo('entrar', 'Se este e-mail tiver conta, o link para criar uma nova senha chega em instantes. Confira também o spam.', 'ok');
@@ -355,7 +358,7 @@ function definirSessao(sessao) {
   usuario = sessao ? sessao.usuario : null;
   try { if (tokenAtual) localStorage.setItem(CHAVE_SESSAO, tokenAtual); else localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
   if (!usuario) {
-    perfil = null; aluno = null; alunoRegistrado = false; conteudoIniciado = false; estadoConteudo = 'carregando';
+    perfil = null; if (typeof lembreteInfo !== 'undefined') lembreteInfo = null; aluno = null; alunoRegistrado = false; conteudoIniciado = false; estadoConteudo = 'carregando';
     definirAcesso(null);
     if (typeof zerarAssinatura === 'function') zerarAssinatura();
     if (typeof pararSincronizacao === 'function') pararSincronizacao();

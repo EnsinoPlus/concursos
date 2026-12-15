@@ -145,7 +145,7 @@ function escolherArea(id) {
   const d = ler(); d.areaId = id; salvar(d);
   if (mudou) carregarQuestoesArea();
   abrir('inicio');
-  const el = document.getElementById('bloco-modulos'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function cabecalhoModulo(rotulo, titulo, sub) {
   return `<div class="pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
@@ -167,7 +167,7 @@ function cartaoFoco(x) {
     <div class="flex items-start gap-3">
       <span class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${COR[x.cor] || COR.indigo}"><i data-lucide="${x.icone}" class="w-5 h-5"></i></span>
       <div class="min-w-0">
-        <span class="text-[11px] font-bold uppercase tracking-wider ${sel ? 'text-indigo-600 dark:text-yellow-300' : 'text-indigo-600 dark:text-indigo-400'}">${sel ? 'Sua área' : 'Nosso foco'}</span>
+        ${sel ? '<span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Sua área</span>' : ''}
         <h3 class="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">Área ${x.nome}</h3>
         <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">${x.descricao}</p>
       </div>
@@ -199,7 +199,8 @@ function numeroDestaque(valor, rotulo, cor, corRotulo = 'text-slate-500 dark:tex
 }
 function renderInicio() {
   const a = area();
-  const foco = AREAS.find(x => x.id === AREA_FOCO);
+  // No destaque: a área que o aluno escolheu; quem ainda não escolheu vê a área foco do site.
+  const foco = a || AREAS.find(x => x.id === AREA_FOCO);
   const cardsArea = AREAS.filter(x => x !== foco).map(x => {
     const sel = x.id === estado.areaId;
     return `<button onclick="escolherArea('${x.id}')" class="cartao-clicavel text-left p-4 rounded-2xl border ${sel ? 'border-indigo-600 dark:border-yellow-400 ring-2 ring-indigo-200 dark:ring-yellow-400/30 bg-indigo-50/80 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90'}">
@@ -246,7 +247,7 @@ function renderInicio() {
         <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/20 blur-2xl"></div>
         <p class="relative text-xs font-semibold text-indigo-600 dark:text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>${data}</p>
         <h1 class="relative text-2xl sm:text-4xl font-extrabold tracking-tight mt-3 leading-tight">${nome ? `${saudacao()}, ${esc(nome)}!` : 'Sua sala de estudos para concursos'}</h1>
-        <p class="relative text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-2xl">Escolha sua área para montar a sala de estudos com as matérias certas. Nosso foco são os concursos trabalhistas (TRT, TST, MPT e Auditoria-Fiscal do Trabalho), mas as outras áreas também estão aqui.</p>
+        <p class="relative text-sm text-slate-600 dark:text-slate-400 mt-2 max-w-2xl">Escolha sua área para montar a sala de estudos com as matérias certas. Há áreas para concursos trabalhistas, administrativos, bancários, fiscais, da saúde e outros.</p>
       </div>
       ${blocoAreas}
       <div id="bloco-modulos"></div>`;

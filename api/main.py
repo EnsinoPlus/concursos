@@ -50,7 +50,10 @@ _acessos: dict[str, deque] = defaultdict(deque)
 
 @app.middleware("http")
 async def limitar(request: Request, call_next):
-    if request.url.path == "/api/asaas/aviso" or request.url.path == "/mcp":   # avisos do Asaas têm senha própria; o MCP limita por conta
+    caminho = request.url.path
+    # Só as chamadas de dados contam: a página em si (scripts, fontes, ícones) faz ~25 pedidos a cada abertura e,
+    # contando tudo, quem recarregava 2 ou 3 vezes, ou alunos na mesma rede, eram bloqueados com a página em branco.
+    if not caminho.startswith(("/api/", "/oauth/")) or caminho == "/api/asaas/aviso":   # avisos do Asaas têm senha própria; o MCP limita por conta
         return await call_next(request)
     ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
     agora = time.time()
@@ -394,6 +397,22 @@ try:
     _preparar_mcp()
 except Exception as _e:
     print("Aviso: tabelas do MCP não preparadas agora:", _e)
+
+
+# Busca nas questões (busca.py).
+from busca import rota as _rota_busca  # noqa: E402
+
+app.include_router(_rota_busca)
+
+# Lembrete de estudo por e-mail (lembretes.py). Começa desligado; só roda onde há BREVO_API_KEY.
+import lembretes as _lembretes  # noqa: E402
+
+app.include_router(_lembretes.rota)
+try:
+    _lembretes.preparar_tabelas()
+except Exception as _e:
+    print("Aviso: tabelas de lembretes não preparadas agora:", _e)
+_lembretes.iniciar()
 
 
 # ---------- Site (página dos alunos e administração) servido pela própria API ----------

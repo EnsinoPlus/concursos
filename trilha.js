@@ -97,6 +97,47 @@ function tarefasDeHoje() {
 }
 function blocoEstudoDeHoje() {
   if (!area()) return '';
+  if (typeof semAcesso === 'function' && semAcesso()) return blocoAcessoEncerrado();
+  const passos = blocoPrimeirosPassos();
+  return passos ? `<div class="space-y-5">${passos}${blocoEstudoDeHojeTarefas()}</div>` : blocoEstudoDeHojeTarefas();
+}
+
+// Teste grátis terminou: em vez das tarefas (que levariam aos planos de qualquer jeito), um aviso direto.
+function blocoAcessoEncerrado() {
+  const bloqueado = acesso && acesso.motivo === 'bloqueado';
+  return `<div class="rounded-2xl p-6 bg-indigo-950 dark:border dark:border-yellow-400/40 text-white space-y-3">
+    <p class="text-[11px] font-bold uppercase tracking-wider text-yellow-300">${bloqueado ? 'Conta bloqueada' : 'Teste grátis encerrado'}</p>
+    <h2 class="text-xl font-extrabold">${bloqueado ? 'Seu acesso está bloqueado' : 'Continue de onde parou'}</h2>
+    <p class="text-sm text-indigo-100">${bloqueado ? 'Fale com a equipe Ensino Plus para entender o que aconteceu.' : 'Suas respostas, flashcards, edital e cronograma estão guardados. Assine um plano e siga estudando hoje mesmo.'}</p>
+    ${bloqueado ? '' : `<button onclick="abrir('planos')" class="toque inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-sm font-extrabold"><i data-lucide="crown" class="w-4 h-4"></i> Ver planos</button>`}
+  </div>`;
+}
+
+// Quem acabou de chegar: 3 passos até o primeiro estudo. Some quando o cronograma existe ou já respondeu questões.
+function blocoPrimeirosPassos() {
+  const d = ler();
+  if (meuCronograma() || Object.keys(d.respostas || {}).length || d.passosFechados) return '';
+  const passo = (n, feito, titulo, texto, botao) => `<li class="flex items-start gap-3">
+    <span class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-xs font-extrabold ${feito ? 'bg-emerald-500 text-white' : 'bg-indigo-600 text-white'}">${feito ? '<i data-lucide="check" class="w-4 h-4"></i>' : n}</span>
+    <div class="flex-1 min-w-0"><p class="text-sm font-bold ${feito ? 'line-through opacity-60' : ''}">${titulo}</p><p class="text-xs text-slate-600 dark:text-slate-400">${texto}</p>${botao || ''}</div>
+  </li>`;
+  return `<div class="bg-white dark:bg-slate-900/90 rounded-2xl p-5 border-2 border-indigo-500 dark:border-yellow-400/60 space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div><p class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Comece por aqui</p>
+        <h2 class="text-lg font-extrabold">Seus primeiros passos</h2></div>
+      <button onclick="fecharPrimeirosPassos()" title="Fechar" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <ol class="space-y-3">
+      ${passo(1, true, 'Escolher a área', `Você escolheu ${esc(area().nome)}. Dá para trocar no topo da página.`)}
+      ${passo(2, false, 'Montar seu cronograma (1 minuto)', 'Diga a data da prova, as horas por dia e os dias da semana. O site distribui as matérias.',
+        `<button onclick="abrir('cronograma')" class="toque mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-xs font-extrabold"><i data-lucide="calendar-days" class="w-4 h-4"></i> Montar meu cronograma</button>`)}
+      ${passo(3, false, 'Fazer o estudo de hoje', 'Logo abaixo: flashcards, questões e um tópico do edital. Sem cronograma, o site sugere pela matéria menos treinada.')}
+    </ol>
+  </div>`;
+}
+function fecharPrimeirosPassos() { const d = ler(); d.passosFechados = true; salvar(d); abrir('inicio'); }
+
+function blocoEstudoDeHojeTarefas() {
   const { c, plano, tarefas, descanso } = tarefasDeHoje();
   const feitas = tarefas.filter(t => t.feito).length;
   const pct = tarefas.length ? Math.round(feitas / tarefas.length * 100) : 0;
@@ -190,7 +231,7 @@ function renderCronograma() {
 function renderFormCronograma(c) {
   const v = c || { prova: '', horas: 2, dias: [1, 2, 3, 4, 5] };
   const ch = (d) => `<label class="cursor-pointer"><input type="checkbox" name="dia" value="${d}" ${v.dias.includes(d) ? 'checked' : ''} class="peer sr-only">
-      <span class="block text-center px-3 py-2.5 rounded-xl border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-yellow-400">${DIAS_SEMANA[d]}</span></label>`;
+      <span class="block text-center px-0.5 sm:px-3 py-2.5 rounded-xl whitespace-nowrap border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-yellow-400">${DIAS_SEMANA[d]}</span></label>`;
   const hr = (h) => `<label class="cursor-pointer"><input type="radio" name="horas" value="${h}" ${Number(v.horas) === h ? 'checked' : ''} class="peer sr-only">
       <span class="block text-center px-3 py-2.5 rounded-xl border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-yellow-400 peer-checked:text-indigo-950 peer-checked:border-yellow-400 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500">${h === 4 ? '4h ou mais' : h + 'h'}</span></label>`;
   document.getElementById('painel').innerHTML = `<form onsubmit="salvarCronograma(event)" class="${CARTAO} space-y-6">

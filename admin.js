@@ -134,7 +134,83 @@ async function abaResumo() {
     ${bloco('Matérias', MATERIAS.length)}
     ${bloco('Alunos com progresso', r.alunos_com_progresso, 'têm o progresso guardado na conta')}
     ${bloco('Respostas registradas', r.respostas_total, 'em questões respondidas pelos alunos')}
-  </div>`);
+  </div>
+  <div id="bloco-lembretes" class="mt-4"></div>
+  <div id="bloco-funil" class="mt-4"></div>`);
+  mostrarLembretes();
+  mostrarFunil(30);
+}
+
+// Lembrete por e-mail para quem ainda não estudou no dia.
+async function mostrarLembretes() {
+  const el = document.getElementById('bloco-lembretes'); if (!el) return;
+  const c = await api('/admin/lembretes');
+  const dias = (c.ultimos_dias || []).map(x => `${String(x.dia).slice(8, 10)}/${String(x.dia).slice(5, 7)}: ${x.n}`).join(' · ') || 'nenhum envio ainda';
+  el.innerHTML = `<div class="${CARTAO} space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 class="font-extrabold flex items-center gap-2"><i data-lucide="bell" class="w-5 h-5"></i> Lembrete de estudo por e-mail
+        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${c.ativo ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}">${c.ativo ? 'LIGADO' : 'DESLIGADO'}</span></h2>
+        <p class="text-xs text-slate-500 mt-1 max-w-2xl">Um e-mail por dia, a partir da hora escolhida, para quem ainda não estudou hoje: conta confirmada, com acesso liberado e que estudou nos últimos 14 dias (ou criou a conta há até 7 dias). Administradores não recebem. Todo e-mail tem o link para parar de receber.</p></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="text-xs font-bold">Hora <select id="lembrete-hora" class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">${Array.from({ length: 17 }, (_, i) => i + 6).map(h => `<option value="${h}" ${h === c.hora ? 'selected' : ''}>${h}h</option>`).join('')}</select></label>
+        <button onclick="salvarLembretes(${!c.ativo})" class="${c.ativo ? BOTAO2 : BOTAO}"><i data-lucide="${c.ativo ? 'bell-off' : 'bell-ring'}" class="w-4 h-4"></i>${c.ativo ? 'Desligar' : 'Ligar'}</button>
+        <button onclick="salvarLembretes(${c.ativo})" class="${BOTAO2}"><i data-lucide="save" class="w-4 h-4"></i>Salvar hora</button>
+        <button onclick="testarLembrete(this)" class="${BOTAO2}"><i data-lucide="send" class="w-4 h-4"></i>Enviar um teste para mim</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <div><span class="text-slate-500 block">Enviados hoje</span><strong class="text-lg">${c.enviados_hoje}</strong></div>
+      <div><span class="text-slate-500 block">Ainda receberiam hoje</span><strong class="text-lg">${c.faltam_hoje}</strong></div>
+      <div><span class="text-slate-500 block">Pediram para parar</span><strong class="text-lg">${c.pararam}</strong></div>
+      <div><span class="text-slate-500 block">Últimos dias</span><span>${dias}</span></div>
+    </div>
+    ${c.pode_enviar ? '' : '<p class="text-xs p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300">Este servidor não envia e-mails (falta a chave do Brevo ou o endereço do site). Aqui nada é enviado; no servidor publicado, sim.</p>'}
+  </div>`;
+  icones();
+}
+async function salvarLembretes(ativo) {
+  const hora = +document.getElementById('lembrete-hora').value;
+  if (ativo && !confirm(`Ligar o lembrete? A partir das ${hora}h, os alunos que ainda não estudaram hoje recebem um e-mail.`)) return;
+  try { await api('/admin/lembretes', { method: 'PUT', body: JSON.stringify({ ativo, hora }) }); } catch (e) { alert(e.message); }
+  mostrarLembretes();
+}
+async function testarLembrete(botao) {
+  botao.disabled = true;
+  try { const r = await api('/admin/lembretes/teste', { method: 'POST' }); alert('Lembrete de teste enviado para ' + r.para + '.'); }
+  catch (e) { alert(e.message); }
+  botao.disabled = false;
+}
+
+// Funil: em que passo da jornada os alunos novos param.
+const PASSOS_FUNIL = [['criaram_conta', 'Criaram a conta'], ['confirmaram_email', 'Confirmaram o e-mail'], ['entraram', 'Entraram no site'], ['escolheram_area', 'Escolheram a área'], ['montaram_cronograma', 'Montaram o cronograma'], ['responderam_questao', 'Responderam 1 questão ou mais'], ['voltaram_outro_dia', 'Voltaram em outro dia'], ['assinaram', 'Assinaram um plano']];
+async function mostrarFunil(dias) {
+  const el = document.getElementById('bloco-funil'); if (!el) return;
+  const f = await api('/admin/funil?dias=' + dias);
+  const topo = f.criaram_conta || 0;
+  let maiorQueda = -1, qualQueda = null;
+  PASSOS_FUNIL.forEach(([k], i) => { if (i && k !== 'montaram_cronograma') { const antes = f[PASSOS_FUNIL[i - 1][0]] || 0, q = antes - (f[k] || 0); if (q > maiorQueda) { maiorQueda = q; qualQueda = k; } } });
+  const linhas = PASSOS_FUNIL.map(([k, nome], i) => {
+    const n = f[k] || 0, pct = topo ? Math.round(n / topo * 100) : 0;
+    const antes = i ? (f[PASSOS_FUNIL[i - 1][0]] || 0) : n, doAnterior = antes ? Math.round(n / antes * 100) : 0;
+    const alerta = k === qualQueda && maiorQueda > 0;
+    return `<div class="grid grid-cols-[minmax(0,13rem)_1fr_auto] items-center gap-3 text-xs">
+      <span class="font-semibold ${alerta ? 'text-rose-600 dark:text-rose-400' : ''}">${i + 1}. ${nome}</span>
+      <div class="h-6 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-lg ${alerta ? 'bg-rose-500' : 'bg-indigo-600'}" style="width:${Math.max(pct, n ? 2 : 0)}%"></div></div>
+      <span class="text-right whitespace-nowrap"><strong>${n}</strong> <span class="text-slate-500">· ${pct}%${i ? ` · ${doAnterior}% do anterior` : ''}</span></span>
+    </div>`;
+  }).join('');
+  el.innerHTML = `<div class="${CARTAO} space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div><h2 class="font-extrabold">Jornada dos alunos novos</h2><p class="text-xs text-slate-500">Quem criou conta no período e até onde chegou. Administradores não entram na conta.</p></div>
+      <select onchange="mostrarFunil(+this.value)" class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">
+        ${[[7, 'Últimos 7 dias'], [30, 'Últimos 30 dias'], [90, 'Últimos 90 dias'], [0, 'Desde o começo']].map(([v, t]) => `<option value="${v}" ${v === dias ? 'selected' : ''}>${t}</option>`).join('')}
+      </select>
+    </div>
+    ${topo ? linhas : '<p class="text-sm text-slate-500">Nenhuma conta criada neste período.</p>'}
+    ${topo && maiorQueda > 0 ? `<p class="text-xs p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300">Maior perda: <strong>${maiorQueda}</strong> ${maiorQueda === 1 ? 'aluno parou' : 'alunos pararam'} antes de "${PASSOS_FUNIL.find(p => p[0] === qualQueda)[1].toLowerCase()}".</p>` : ''}
+    <p class="text-[11px] text-slate-500">"Montaram o cronograma" é opcional: o estudo de hoje funciona sem ele, por isso não entra no cálculo da maior perda.</p>
+  </div>`;
+  icones();
 }
 
 // ---------- ALUNOS ----------
