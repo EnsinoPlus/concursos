@@ -437,7 +437,7 @@ function renderInicio() {
       </div>
       ${typeof fraseDoDia === 'function' ? `<p class="relative mt-5 pt-4 border-t border-white/20 text-sm italic text-indigo-100">“${esc(fraseDoDia())}”</p>` : ''}
     </div>
-    <div class="hidden lg:block">${baixarENovidade()}</div>
+    ${baixarENovidade()}
     </div>
     <div class="space-y-4 min-w-0">
     ${typeof blocoEstudoDeHoje === 'function' ? blocoEstudoDeHoje() : `<div class="rounded-2xl p-5 bg-yellow-400 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-yellow-500/20">
@@ -459,7 +459,6 @@ function renderInicio() {
         <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
       </button>
     </div>
-    <div class="lg:hidden">${baixarENovidade()}</div>
     ${breve ? `<p class="text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`;
 }
 
