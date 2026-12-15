@@ -64,7 +64,7 @@ function telaLogin(msg, tipo) {
   el.className = 'fixed inset-0 z-[100] bg-[#eaedf2] dark:bg-[#0b0f19] flex items-center justify-center p-4 overflow-y-auto';
   el.innerHTML = `<form onsubmit="enviarLogin(event)" class="${CARTAO} w-full max-w-sm space-y-4">
     <div class="flex items-center gap-2.5">
-      <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white text-xs">EP</div>
+      <svg viewBox="0 0 64 64" class="w-10 h-10 shrink-0" aria-hidden="true"><path class="fill-indigo-600 dark:fill-indigo-500" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path class="fill-indigo-500 dark:fill-indigo-400" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/><path d="M39 8H53V47L46 40.5L39 47Z" fill="#f97316"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#fff"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#fff"/></svg>
       <div><span class="font-bold text-sm block">Ensino Plus</span><span class="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">CONCURSOS</span></div>
     </div>
     <div>

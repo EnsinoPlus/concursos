@@ -20,6 +20,7 @@ import re
 import secrets
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections import defaultdict, deque
@@ -95,6 +96,12 @@ def _site(request: Request) -> str:
     return (os.environ.get("SITE_URL") or str(request.base_url)).rstrip("/")
 
 
+def _origem(link: str) -> str:
+    """Endereço base do site (esquema + domínio) tirado do link do e-mail, para achar a imagem da logo."""
+    p = urllib.parse.urlsplit(link)
+    return f"{p.scheme}://{p.netloc}"
+
+
 def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto: str, botao: str, link: str,
                   aviso: str = "Se você não pediu isto, ignore este e-mail.", extra_html: str = ""):
     """Monta o e-mail no visual da página (tabelas e estilos em linha, que funcionam no Gmail e no Outlook)
@@ -107,7 +114,7 @@ def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto:
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #dfe3ec;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
     <tr><td style="background:#3730a3;background-image:linear-gradient(135deg,#4338ca,#1e1b4b);padding:22px 28px">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td style="width:38px;height:38px;background:#ffffff;border-radius:10px;text-align:center;vertical-align:middle;font-weight:bold;font-size:14px;color:#4338ca">EP</td>
+        <td style="width:44px;vertical-align:middle"><img src="{_origem(link)}/logo-email.png" width="44" height="44" alt="" style="display:block;border:0"></td>
         <td style="padding-left:12px;color:#ffffff"><div style="font-size:16px;font-weight:bold;line-height:1.2">Ensino Plus Concursos</div>
           <div style="font-size:12px;color:#c7d2fe;line-height:1.4">Sala de estudos para concursos</div></td>
       </tr></table></td></tr>
