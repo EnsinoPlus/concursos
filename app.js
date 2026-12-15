@@ -164,7 +164,7 @@ function trocarArea() {
   if (!area()) { abrir('inicio', true); return; }
   abrirFolha('Trocar de área', `<div class="grid sm:grid-cols-2 gap-2">${AREAS.map(x => {
     const sel = x.id === estado.areaId;
-    return `<button onclick="fecharFolha(); escolherArea('${x.id}')" class="text-left p-3 rounded-xl border ${sel ? 'border-indigo-600 dark:border-yellow-400 bg-indigo-50 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'}">
+    return `<button onclick="fecharFolha(); escolherArea('${x.id}', 'questoes')" class="text-left p-3 rounded-xl border ${sel ? 'border-indigo-600 dark:border-yellow-400 bg-indigo-50 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'}">
       <span class="flex items-center gap-2.5"><span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${COR[x.cor] || COR.indigo}"><i data-lucide="${x.icone}" class="w-4 h-4"></i></span><strong class="text-sm">${x.nome}</strong>${sel ? '<span class="ml-auto text-[10px] font-bold text-indigo-600 dark:text-yellow-300">ATUAL</span>' : ''}</span>
       <span class="block text-[11px] text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">${x.descricao}</span></button>`;
   }).join('')}</div>`);
@@ -231,14 +231,15 @@ function atualizarCabecalho() {
   document.getElementById('label-area').textContent = a ? `Área: ${a.nome}` : 'Escolha sua área';
   renderMenus();
 }
-function escolherArea(id) {
+// destino: tela aberta depois da escolha (a janela "Trocar de área" leva direto ao Caderno de Questões).
+function escolherArea(id, destino = 'inicio') {
   const mudou = estado.areaId !== id;
   estado.areaId = id;
   estado.filtroMateria = 'todas';
   estado.qIdx = 0;
   const d = ler(); d.areaId = id; salvar(d);
   if (mudou) carregarQuestoesArea();
-  abrir('inicio');
+  abrir(destino);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function cabecalhoModulo(rotulo, titulo, sub) {
