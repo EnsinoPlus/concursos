@@ -16,8 +16,8 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#1d3fd6">
-  <link rel="stylesheet" href="fontes.css?v=20261217g">
-  <link rel="stylesheet" href="estilo.css?v=20261217g">
+  <link rel="stylesheet" href="fontes.css?v=20261217h">
+  <link rel="stylesheet" href="estilo.css?v=20261217h">
   <script src="vendor/lucide.min.js"></script>
   <script>
     // Aplica o tema salvo antes de desenhar a página (evita "piscar")
@@ -40,7 +40,7 @@
   <!-- CABEÇALHO -->
   <header class="bg-indigo-600 dark:bg-slate-950/85 backdrop-blur-md border-b border-indigo-700 dark:border-slate-800 sticky top-0 z-50 shadow-lg shadow-indigo-900/10">
     <div class="max-w-[1400px] mx-auto px-4 sm:px-6 py-2 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2">
-      <div class="flex items-center gap-4 xl:gap-6 shrink-0">
+      <div class="flex items-center gap-4 2xl:gap-6 shrink-0">
       <button onclick="abrir('inicio')" class="flex items-center gap-2.5 text-left hover:opacity-80 shrink-0">
         <svg viewBox="0 0 64 64" class="w-9 h-9 shrink-0" aria-hidden="true"><path class="fill-white dark:fill-indigo-400" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path class="fill-indigo-200 dark:fill-indigo-300" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/><path d="M39 8H53V47L46 40.5L39 47Z" fill="#facc15"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#1d3fd6"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#1d3fd6"/></svg>
         <div class="hidden sm:block">
@@ -51,17 +51,17 @@
       <nav id="menu-topo" aria-label="Ferramentas" class="hidden xl:flex items-center gap-1 text-sm font-semibold text-white dark:text-slate-200"></nav>
       </div>
 
-      <button onclick="trocarArea()" id="btn-area" class="order-last sm:order-none w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-white/15 dark:bg-indigo-950/60 hover:bg-white/25 dark:hover:bg-indigo-900/60 text-white dark:text-indigo-200 border border-white/25 dark:border-indigo-900">
+      <button onclick="trocarArea()" id="btn-area" class="order-last sm:order-none w-full sm:w-auto min-w-0 sm:min-w-[10rem] sm:max-w-[16rem] shrink inline-flex items-center justify-center gap-2 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-white/15 dark:bg-indigo-950/60 hover:bg-white/25 dark:hover:bg-indigo-900/60 text-white dark:text-indigo-200 border border-white/25 dark:border-indigo-900">
         <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
         <span id="label-area" class="truncate">Escolha sua área</span>
         <i data-lucide="chevron-down" class="w-3.5 h-3.5 shrink-0"></i>
       </button>
 
       <div class="flex items-center gap-2 shrink-0">
-        <button onclick="abrirBusca()" id="btn-busca" title="Buscar (Ctrl+K)" aria-label="Buscar" class="inline-flex items-center gap-1.5 p-2 lg:px-3 rounded-xl text-xs font-semibold bg-white/15 dark:bg-slate-800 border border-white/25 dark:border-slate-700 text-white dark:text-slate-200 hover:bg-white/25 dark:hover:bg-slate-700"><i data-lucide="search" class="w-4 h-4"></i><span class="hidden lg:inline">Buscar</span><kbd class="hidden lg:inline text-[10px] font-mono opacity-70 ml-1">Ctrl K</kbd></button>
-        <button onclick="abrir('planos')" title="Planos e preços" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-indigo-950 border border-yellow-300 hover:bg-yellow-300"><i data-lucide="crown" class="w-4 h-4"></i><span class="hidden sm:inline">Planos</span></button>
+        <button onclick="abrirBusca()" id="btn-busca" title="Buscar (Ctrl+K)" aria-label="Buscar" class="inline-flex items-center gap-1.5 p-2 lg:px-3 rounded-xl text-xs font-semibold bg-white/15 dark:bg-slate-800 border border-white/25 dark:border-slate-700 text-white dark:text-slate-200 hover:bg-white/25 dark:hover:bg-slate-700"><i data-lucide="search" class="w-4 h-4"></i><span class="hidden lg:inline xl:hidden">Buscar</span><kbd class="hidden lg:inline xl:hidden text-[10px] font-mono opacity-70 ml-1">Ctrl K</kbd></button>
+        <button onclick="abrir('planos')" title="Planos e preços" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-indigo-950 border border-yellow-300 hover:bg-yellow-300"><i data-lucide="crown" class="w-4 h-4"></i><span class="hidden sm:inline xl:hidden">Planos</span></button>
         <div id="caixa-cronometro" class="hidden md:flex items-center gap-2 bg-white/15 dark:bg-slate-800 text-white dark:text-slate-100 px-3 py-1.5 rounded-xl border border-white/25 dark:border-slate-700" title="Tempo de estudo nesta sessão" style="display:none">
-          <i data-lucide="timer" class="w-4 h-4 text-indigo-100 dark:text-slate-400"></i>
+          <i data-lucide="timer" class="w-4 h-4 text-indigo-100 dark:text-slate-400 xl:hidden"></i>
           <span class="font-mono text-xs font-bold" id="cronometro">00:00:00</span>
           <button onclick="alternarCronometro()" id="btn-cronometro" class="text-[10px] uppercase font-bold text-yellow-300 ml-1">Pausar</button>
         </div>
@@ -88,13 +88,13 @@
     Ensino Plus Concursos • Seu progresso fica salvo na sua conta.
   </footer>
 
-  <script src="senha.js?v=20261217g"></script>
-  <script src="app.js?v=20261217g"></script>
-  <script src="trilha.js?v=20261217g"></script>
-  <script src="auth.js?v=20261217g"></script>
-  <script src="perfil.js?v=20261217g"></script>
-  <script src="planos.js?v=20261217g"></script>
-  <script src="sync.js?v=20261217g"></script>
-  <script src="busca.js?v=20261217g"></script>
+  <script src="senha.js?v=20261217h"></script>
+  <script src="app.js?v=20261217h"></script>
+  <script src="trilha.js?v=20261217h"></script>
+  <script src="auth.js?v=20261217h"></script>
+  <script src="perfil.js?v=20261217h"></script>
+  <script src="planos.js?v=20261217h"></script>
+  <script src="sync.js?v=20261217h"></script>
+  <script src="busca.js?v=20261217h"></script>
 </body>
 </html>

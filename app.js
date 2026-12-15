@@ -124,8 +124,8 @@ function renderMenus() {
   const ativo = 'bg-white/20 dark:bg-slate-800';
   const topo = document.getElementById('menu-topo');
   const aberto = topo && topo.querySelector('[data-painel]:not([hidden])');
-  if (topo) topo.innerHTML = `<button onclick="fecharMenus(); abrir('inicio')" class="px-3 py-2 rounded-xl inline-flex items-center gap-1.5 hover:bg-white/15 dark:hover:bg-slate-800 ${atual === 'inicio' ? ativo : ''}"><i data-lucide="home" class="w-4 h-4"></i>Início</button>` +
-    MENUS.map(g => `<div class="relative" data-menu><button onclick="alternarMenu('${g.id}')" class="px-3 py-2 rounded-xl inline-flex items-center gap-1.5 hover:bg-white/15 dark:hover:bg-slate-800 ${atual === g.id ? ativo : ''}">${g.nome}<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+  if (topo) topo.innerHTML = `<button onclick="fecharMenus(); abrir('inicio')" class="px-2.5 2xl:px-3 py-2 rounded-xl inline-flex items-center gap-1.5 hover:bg-white/15 dark:hover:bg-slate-800 ${atual === 'inicio' ? ativo : ''}"><i data-lucide="home" class="w-4 h-4"></i>Início</button>` +
+    MENUS.map(g => `<div class="relative" data-menu><button onclick="alternarMenu('${g.id}')" class="px-2.5 2xl:px-3 py-2 rounded-xl inline-flex items-center gap-1.5 hover:bg-white/15 dark:hover:bg-slate-800 ${atual === g.id ? ativo : ''}">${g.nome}<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
       <div id="menu-${g.id}" data-painel hidden class="absolute left-0 top-full mt-2 w-[380px] p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl text-slate-900 dark:text-slate-100 font-normal"></div></div>`).join('');
   if (aberto) alternarMenu(aberto.id.replace('menu-', ''));   // mantém aberto o menu que o aluno abriu
   const barra = document.getElementById('barra-celular');

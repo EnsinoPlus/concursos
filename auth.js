@@ -347,7 +347,7 @@ function mostrarUsuario() {
   }
   const nome = (perfil && perfil.nome) || usuario.nome || usuario.email;
   el.innerHTML = (ehAdmin ? `<a href="admin.html" title="Área administrativa" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900">Admin</a>` : '') +
-    `<button onclick="abrir('perfil')" title="Meu perfil" class="flex items-center gap-2 rounded-full hover:opacity-80">${typeof avatar === 'function' ? avatar('p') : ''}<span class="hidden lg:inline text-xs font-semibold text-white dark:text-slate-300 max-w-[140px] truncate">${esc(nome)}</span></button>
+    `<button onclick="abrir('perfil')" title="Meu perfil" class="flex items-center gap-2 rounded-full hover:opacity-80">${typeof avatar === 'function' ? avatar('p') : ''}<span class="hidden text-xs font-semibold text-white dark:text-slate-300 max-w-[140px] truncate">${esc(nome)}</span></button>
     <button onclick="sair()" title="Sair da conta" class="p-2 rounded-xl bg-white/15 dark:bg-slate-800 border border-white/25 dark:border-slate-700 text-white dark:text-slate-300 hover:bg-white/25 dark:hover:bg-slate-700"><i data-lucide="log-out" class="w-4 h-4"></i></button>`;
   icones();
 }
