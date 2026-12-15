@@ -129,7 +129,7 @@ function renderMenus() {
       <div id="menu-${g.id}" data-painel hidden class="absolute left-0 top-full mt-2 w-[380px] p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl text-slate-900 dark:text-slate-100 font-normal"></div></div>`).join('');
   if (aberto) alternarMenu(aberto.id.replace('menu-', ''));   // mantém aberto o menu que o aluno abriu
   const barra = document.getElementById('barra-celular');
-  if (barra) barra.innerHTML = [{ id: 'inicio', nome: 'Início', icone: 'home' }, ...MENUS].map(g => `<button onclick="${g.id === 'inicio' ? "fecharMenus(); abrir('inicio')" : `abrirFolhaMenu('${g.id}')`}" class="flex flex-col items-center gap-1 py-2.5 ${atual === g.id ? 'text-indigo-600 dark:text-yellow-300' : 'text-slate-500 dark:text-slate-400'}"><i data-lucide="${g.icone}" class="w-5 h-5"></i>${g.nome}</button>`).join('');
+  if (barra) barra.innerHTML = [{ id: 'inicio', nome: 'Início', icone: 'home' }, ...MENUS].map(g => `<button onclick="${g.id === 'inicio' ? "fecharMenus(); abrir('inicio')" : `abrirFolhaMenu('${g.id}')`}" class="flex flex-col items-center gap-0.5 pt-2 pb-2.5 ${atual === g.id ? 'text-indigo-600 dark:text-yellow-300' : 'text-slate-500 dark:text-slate-400'}"><span class="px-4 py-1 rounded-full ${atual === g.id ? 'bg-indigo-100 dark:bg-yellow-400/15' : ''}"><i data-lucide="${g.icone}" class="w-5 h-5"></i></span>${g.nome}</button>`).join('');
 }
 function alternarMenu(id) {
   const p = document.getElementById('menu-' + id); if (!p) return;
@@ -170,6 +170,56 @@ function trocarArea() {
   }).join('')}</div>`);
 }
 
+// ---------- CELULAR COM CARA DE APP ----------
+// Barra do topo dentro das ferramentas: seta de voltar, nome da tela e busca.
+function renderBarraApp() {
+  const b = document.getElementById('barra-app');
+  if (!b) return;
+  const em = estado.modulo !== 'inicio';
+  b.hidden = !em;
+  if (!em) return;
+  const t = tituloApp || { titulo: (moduloPorId(estado.modulo) || {}).nome || 'Ensino Plus Concursos' };
+  b.innerHTML = `<div class="h-14 px-2 flex items-center gap-1 text-white">
+    <button onclick="abrir('inicio')" aria-label="Voltar ao início" class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-white/15 active:bg-white/30"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
+    <div class="min-w-0 flex-1 px-1.5"><p class="font-extrabold text-base leading-tight truncate">${t.titulo}</p>${t.rotulo ? `<p class="text-[11px] text-indigo-100 dark:text-slate-400 truncate">${t.rotulo}</p>` : ''}</div>
+    <button onclick="abrirBusca()" aria-label="Buscar" class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center active:bg-white/15"><i data-lucide="search" class="w-5 h-5"></i></button>
+  </div>`;
+}
+// Convite para instalar o site como app (só no celular, fora do app instalado, no máximo a cada 3 dias).
+let pedidoInstalar = null, sugeriuInstalar = false;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedidoInstalar = e; });
+function appInstalado() { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+function talvezSugerirInstalar() {
+  if (appInstalado() || innerWidth >= 768) return;
+  let depois = 0;
+  try { depois = +localStorage.getItem('instalar-depois') || 0; } catch (e) {}
+  if (Date.now() < depois) return;
+  setTimeout(() => { if (estado.modulo === 'inicio' && !document.getElementById('folha')) mostrarInstalar(); }, 5000);
+}
+function adiarInstalar(dias) { try { localStorage.setItem('instalar-depois', String(Date.now() + dias * 864e5)); } catch (e) {} }
+function mostrarInstalar() {
+  adiarInstalar(3);
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const passos = ios
+    ? [['share', 'Toque em <b>Compartilhar</b> na barra do Safari'], ['square-plus', 'Escolha <b>Adicionar à Tela de Início</b>'], ['check', 'Toque em <b>Adicionar</b>. Pronto!']]
+    : [['ellipsis-vertical', 'Toque no menu <b>⋮</b> do navegador'], ['smartphone', 'Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>'], ['check', 'Confirme. Pronto!']];
+  abrirFolha('Instale o app', `<div class="space-y-4 px-1">
+    <div class="flex items-center gap-3"><img src="icone-192.png" alt="" class="w-14 h-14 rounded-2xl"><p class="text-sm text-slate-600 dark:text-slate-400">Abra a sala de estudos direto da tela do celular, em tela cheia, sem a barra do navegador. Não ocupa espaço: é o mesmo site.</p></div>
+    ${pedidoInstalar && !ios
+      ? `<button onclick="instalarAgora()" class="w-full h-12 rounded-2xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-extrabold text-sm inline-flex items-center justify-center gap-2"><i data-lucide="download" class="w-4 h-4"></i>Instalar agora</button>`
+      : passos.map(([ic, t]) => `<div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800"><span class="w-9 h-9 shrink-0 rounded-xl bg-indigo-600 text-white flex items-center justify-center"><i data-lucide="${ic}" class="w-5 h-5"></i></span><p class="text-sm">${t}</p></div>`).join('')}
+    <button onclick="adiarInstalar(14); fecharFolha()" class="w-full py-2 text-xs font-semibold text-slate-500">Agora não</button>
+  </div>`);
+}
+async function instalarAgora() {
+  if (!pedidoInstalar) return;
+  pedidoInstalar.prompt();
+  const r = await pedidoInstalar.userChoice;
+  pedidoInstalar = null;
+  fecharFolha();
+  if (r.outcome !== 'accepted') adiarInstalar(14);
+}
+
 // ---------- TESTE GRÁTIS E PLANO ----------
 // Quem decide é o servidor (api/main.py, situacao_acesso). Aqui só mostramos o resultado.
 let cobrancaAtiva = false, diasDeTeste = 2;
@@ -205,6 +255,7 @@ function abrir(modulo, rolarParaAreas) {
   // Só volta ao topo quando troca de tela. Marcar, riscar, confirmar etc. redesenham a mesma tela e mantêm a posição.
   const trocouDeTela = estado.modulo !== modulo;
   estado.modulo = modulo;
+  tituloApp = null;
   const render = {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
     cronograma: () => renderCronograma(), edital: renderEdital, simulado: renderSimulado, desempenho: renderDesempenho, pegadinhas: renderPegadinhas, recursos: renderRecursos,
@@ -217,7 +268,10 @@ function abrir(modulo, rolarParaAreas) {
   const cheia = estado.modulo === 'inicio' && !!area();
   const pn = document.getElementById('painel'), lt = document.getElementById('lateral');
   pn.classList.toggle('lg:col-span-8', !cheia); pn.classList.toggle('lg:col-span-12', cheia); lt.hidden = cheia;
-  if (trocouDeTela) fecharMenus();   // redesenho em segundo plano não fecha a janela aberta
+  if (trocouDeTela) fecharMenus();
+  document.body.classList.toggle('em-ferramenta', estado.modulo !== 'inicio');
+  renderBarraApp();
+  if (estado.modulo === 'inicio' && area() && !sugeriuInstalar) { sugeriuInstalar = true; talvezSugerirInstalar(); }   // redesenho em segundo plano não fecha a janela aberta
   atualizarCabecalho();
   icones();
   if (rolarParaAreas) { const el = document.getElementById('bloco-areas'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -244,9 +298,11 @@ function escolherArea(id, destino = 'inicio') {
   abrir(destino);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+let tituloApp = null;   // nome da tela atual, usado na barra de app do celular
 function cabecalhoModulo(rotulo, titulo, sub) {
+  tituloApp = { rotulo, titulo };
   return `<div class="pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
-    <button onclick="abrir('inicio')" class="toque mb-4 inline-flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-yellow-400 dark:hover:bg-yellow-300 text-white dark:text-indigo-950 font-bold text-sm shadow-md"><i data-lucide="arrow-left" class="w-5 h-5"></i> Voltar ao início</button>
+    <button onclick="abrir('inicio')" class="max-md:hidden toque mb-4 inline-flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-yellow-400 dark:hover:bg-yellow-300 text-white dark:text-indigo-950 font-bold text-sm shadow-md"><i data-lucide="arrow-left" class="w-5 h-5"></i> Voltar ao início</button>
     <span class="block text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">${rotulo}</span>
     <h2 class="text-xl font-bold text-slate-900 dark:text-white mt-0.5">${titulo}</h2>
     ${sub ? `<p class="text-xs text-slate-600 dark:text-slate-400 mt-1">${sub}</p>` : ''}
@@ -319,7 +375,7 @@ function renderInicio() {
 
   const atalho = id => {
     const m = moduloPorId(id), info = infoModulo(id);
-    return `<button onclick="abrir('${m.id}')" class="${CARTAO} !p-4 cartao-clicavel text-left flex items-start gap-3">
+    return `<button onclick="abrir('${m.id}')" class="${CARTAO} !p-3.5 sm:!p-4 cartao-clicavel text-left flex flex-col sm:flex-row items-start gap-2 sm:gap-3">
       <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${COR[m.cor] || COR.indigo}"><i data-lucide="${m.icone}" class="w-5 h-5"></i></span>
       <span class="min-w-0"><span class="block text-sm font-bold text-slate-900 dark:text-white">${m.nome}</span>
       ${info ? `<span class="block text-[11px] font-bold text-indigo-600 dark:text-yellow-300">${info}</span>` : ''}
@@ -354,12 +410,13 @@ function renderInicio() {
   document.getElementById('painel').innerHTML = `
     <div class="grid lg:grid-cols-2 gap-6 items-start">
     <div class="space-y-4 min-w-0">
-    <div class="rounded-2xl p-6 sm:p-8 relative overflow-hidden bg-indigo-600 dark:bg-indigo-700 text-white shadow-xl shadow-indigo-600/25">
+    <div class="rounded-2xl p-5 sm:p-8 relative overflow-hidden bg-indigo-600 dark:bg-indigo-700 text-white shadow-xl shadow-indigo-600/25">
       <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/25 blur-2xl"></div>
       <p class="relative text-xs font-semibold text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300"></span>${data}</p>
       <h1 class="relative text-2xl sm:text-3xl font-extrabold tracking-tight mt-3">${saudacao()}${nome ? `, ${esc(nome)}` : ''}!</h1>
       <p class="relative text-sm text-indigo-100 mt-1">Área ${esc(a.nome)} · ${totalArea.toLocaleString('pt-BR')} questões para treinar</p>
-      <div class="relative grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t border-white/20">
+      <button onclick="trocarArea()" class="md:hidden relative mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-white/15 active:bg-white/25"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Trocar de área<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+      <div class="numeros-resumo relative grid grid-cols-4 gap-2 sm:gap-4 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-white/20">
         ${numeroDestaque(p.total.toLocaleString('pt-BR'), 'questões respondidas', 'text-white', 'text-indigo-100')}
         ${numeroDestaque(p.pct === null ? '—' : p.pct + '%', 'de acertos', 'text-yellow-300', 'text-indigo-100')}
         ${numeroDestaque(p.dias + (p.dias === 1 ? ' dia' : ' dias'), 'seguidos estudando', 'text-white', 'text-indigo-100')}
@@ -382,7 +439,7 @@ function renderInicio() {
     </div>
     <div id="bloco-modulos" class="space-y-3 pt-2 scroll-mt-24">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mais usadas</h3>
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">${MAIS_USADAS.map(atalho).join('')}</div>
+      <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">${MAIS_USADAS.map(atalho).join('')}</div>
       <button onclick="abrirTodasFerramentas()" class="w-full text-left p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-white/60 dark:hover:bg-slate-900/60 flex items-center gap-3">
         <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-yellow-300"><i data-lucide="layout-grid" class="w-5 h-5"></i></span>
         <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-indigo-600 dark:text-yellow-300">Todas as ferramentas</span><span class="block text-xs text-slate-600 dark:text-slate-400">Também: ${outras.join(', ')}.</span></span>
@@ -475,7 +532,7 @@ function renderQuestoes() {
     ${textoBase(q)}
     <p class="text-base leading-relaxed text-slate-900 dark:text-white">${md(q.enunciado)}</p>
     <div class="space-y-2">${alternativas}</div>
-    ${resp ? '' : `<button id="btn-confirmar" onclick="confirmar()" class="${BOTAO} w-full"><i data-lucide="check" class="w-4 h-4"></i> Confirmar resposta</button>`}
+    ${resp ? '' : `<button id="btn-confirmar" onclick="confirmar()" class="${BOTAO} w-full max-md:sticky max-md:bottom-[76px] max-md:z-20 max-md:py-3.5 max-md:text-sm max-md:shadow-xl"><i data-lucide="check" class="w-4 h-4"></i> Confirmar resposta</button>`}
     ${retorno}
     ${resp ? '<div id="comentarios"></div>' : ''}
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -1084,10 +1141,12 @@ function renderLateral() {
 }
 
 // ---------- TEMA E CRONÔMETRO ----------
+function corDaBarra() { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = document.documentElement.classList.contains('dark') ? '#020617' : '#1d3fd6'; }
 function alternarTema() {
   const escuro = document.documentElement.classList.toggle('dark');
   try { localStorage.setItem('theme', escuro ? 'dark' : 'light'); } catch (e) {}
   atualizarIconeTema();
+  corDaBarra();
 }
 function atualizarIconeTema() {
   const i = document.getElementById('icone-tema');

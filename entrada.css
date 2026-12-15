@@ -15,6 +15,15 @@
   #painel, #bloco-areas, #bloco-modulos { scroll-margin-top: 112px !important; }
 }
 
+/* ---------- Celular com cara de app ---------- */
+@media (max-width: 767px) {
+  /* Dentro de uma ferramenta, o topo do site dá lugar à barra de app (seta de voltar + nome da tela). */
+  body.em-ferramenta #topo { display: none; }
+  body { -webkit-tap-highlight-color: transparent; }
+  .numeros-resumo .text-2xl { font-size: 1.15rem; line-height: 1.6rem; }
+  .numeros-resumo .text-\[11px\] { font-size: 10px; line-height: 13px; }
+}
+
 /* ---------- Visual 2026-12: fundo com grade fina e brilho laranja (claro e escuro) ---------- */
 .fundo {
   background-color: #cfd8ea;
