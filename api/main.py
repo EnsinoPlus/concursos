@@ -215,6 +215,56 @@ def questoes(
     return {"total": total, "questoes": linhas}
 
 
+class Pacote(BaseModel):
+    materias: list[str]
+    quantidade: int = 50
+    excluir: list[str] = []          # já respondidas (para "só as que ainda não fiz")
+    somente: list[str] | None = None  # só estas (para "só as que errei")
+
+
+PACOTE_MAXIMO = 200        # por download
+PACOTE_POR_DIA = 600       # por conta, somando os downloads do dia (termos da QAPI: nada de baixar o banco todo)
+_baixadas_no_dia: dict[str, tuple[str, int]] = {}
+
+
+@app.post("/api/questoes/pacote")
+def pacote_de_questoes(corpo: Pacote, request: Request):
+    """Pacote para estudar sem internet: vem COM gabarito, porque a correção acontece no aparelho.
+    O pacote fica guardado dentro do site (não vira arquivo) e há limite por download e por dia."""
+    exigir_acesso(request)
+    try:
+        dono = usuario_do_token(request)["id"]
+    except HTTPException:
+        dono = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    materias = [m for m in corpo.materias if m][:40]
+    if not materias:
+        raise HTTPException(400, "Escolha pelo menos uma matéria.")
+    hoje_ = time.strftime("%Y-%m-%d")
+    dia, usadas = _baixadas_no_dia.get(dono, (hoje_, 0))
+    if dia != hoje_:
+        usadas = 0
+    quantidade = max(1, min(corpo.quantidade, PACOTE_MAXIMO, PACOTE_POR_DIA - usadas))
+    if usadas >= PACOTE_POR_DIA:
+        raise HTTPException(429, f"Você já baixou {PACOTE_POR_DIA} questões hoje. Amanhã dá para baixar mais.")
+    filtros, params = ["q.materia = any(%s)"], [materias]
+    if corpo.excluir:
+        filtros.append("not (q.id = any(%s))")
+        params.append(corpo.excluir[:5000])
+    if corpo.somente is not None:
+        filtros.append("q.id = any(%s)")
+        params.append(corpo.somente[:5000])
+    linhas = consulta(
+        f"""select q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem,
+                   trim(q.correta) as correta, case when q.fonte = 'QAPI' then '' else coalesce(q.comentario, '') end as comentario,
+                   t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte
+            from questoes q join materias m on m.id = q.materia left join textos_base t on t.codigo = q.texto
+            where {" and ".join(filtros)} order by random() limit %s""",
+        (*params, quantidade),
+    )
+    _baixadas_no_dia[dono] = (hoje_, usadas + len(linhas))
+    return {"questoes": linhas, "restam_hoje": PACOTE_POR_DIA - usadas - len(linhas)}
+
+
 class Resposta(BaseModel):
     resposta: str
 

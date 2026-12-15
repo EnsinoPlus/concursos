@@ -72,6 +72,7 @@ const BOTAO2 = 'px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-s
 const MODULOS = [
   { id: 'questoes', cor: 'indigo', nome: 'Caderno de Questões', icone: 'check-square', grupo: 'pratica', desc: 'Questões da sua área e das matérias básicas, com comentários dos alunos e cartão de respostas.' },
   { id: 'flashcards', cor: 'emerald', nome: 'Flashcards de Revisão', icone: 'layers', grupo: 'pratica', desc: 'Cartões de memorização que voltam na hora certa conforme sua avaliação.' },
+  { id: 'baixadas', cor: 'emerald', nome: 'Questões Baixadas', icone: 'download', grupo: 'pratica', desc: 'Baixe questões neste aparelho e resolva mesmo sem internet. As respostas entram no seu desempenho.' },
   { id: 'redacao', cor: 'orange', nome: 'Redação e Discursiva', icone: 'pen-line', grupo: 'pratica', desc: 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.' },
   { id: 'cronograma', cor: 'indigo', nome: 'Meu Cronograma', icone: 'calendar-days', grupo: 'estrategia', desc: 'Informe a data da prova, as horas por dia e os dias da semana: o site monta sua trilha de estudos.' },
   { id: 'edital', cor: 'blue', nome: 'Edital Verticalizado', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
@@ -85,7 +86,7 @@ const MODULOS = [
 
 // ---------- MENUS (topo no computador, barra embaixo no celular) ----------
 const MENUS = [
-  { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'redacao'] },
+  { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'baixadas', 'redacao'] },
   { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['cronograma', 'edital', 'recursos'] },
   { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['desempenho', 'simulado', 'pegadinhas'] }
 ];
@@ -103,6 +104,7 @@ function infoModulo(id) {
     if (id === 'questoes') { const n = materiasDaArea().reduce((t, m) => t + totalDaMateria(m), 0); return n ? n.toLocaleString('pt-BR') + ' na sua área' : ''; }
     if (id === 'flashcards') { const n = pendentes().length; return n ? n.toLocaleString('pt-BR') + ' para hoje' : 'nenhum para hoje'; }
     if (id === 'edital') return pctEdital() + '% estudado';
+    if (id === 'baixadas' && typeof lerPacotes === 'function') { const n = lerPacotes().length; return n ? n + (n === 1 ? ' pacote' : ' pacotes') : 'sem internet'; }
     if (id === 'desempenho') { const d = sequenciaDias(); return d + (d === 1 ? ' dia seguido' : ' dias seguidos'); }
   } catch (e) {}
   return '';
@@ -180,7 +182,7 @@ function renderBarraApp() {
   if (!em) return;
   const t = tituloApp || { titulo: (moduloPorId(estado.modulo) || {}).nome || 'Ensino Plus Concursos' };
   b.innerHTML = `<div class="h-14 px-2 flex items-center gap-1 text-white">
-    <button onclick="abrir('inicio')" aria-label="Voltar ao início" class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-white/15 active:bg-white/30"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
+    <button onclick="${t.voltar || "abrir('inicio')"}" aria-label="Voltar" class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-white/15 active:bg-white/30"><i data-lucide="arrow-left" class="w-6 h-6"></i></button>
     <div class="min-w-0 flex-1 px-1.5"><p class="font-extrabold text-base leading-tight truncate">${t.titulo}</p>${t.rotulo ? `<p class="text-[11px] text-indigo-100 dark:text-slate-400 truncate">${t.rotulo}</p>` : ''}</div>
     <button onclick="abrirBusca()" aria-label="Buscar" class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center active:bg-white/15"><i data-lucide="search" class="w-5 h-5"></i></button>
   </div>`;
@@ -259,6 +261,7 @@ function abrir(modulo, rolarParaAreas) {
   const render = {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
     cronograma: () => renderCronograma(), edital: renderEdital, simulado: renderSimulado, desempenho: renderDesempenho, pegadinhas: renderPegadinhas, recursos: renderRecursos,
+    baixadas: () => renderBaixadas(),
     perfil: () => renderPerfil(),
     planos: () => renderPlanos()
   }[modulo] || renderInicio;
@@ -271,6 +274,7 @@ function abrir(modulo, rolarParaAreas) {
   if (trocouDeTela) fecharMenus();
   document.body.classList.toggle('em-ferramenta', estado.modulo !== 'inicio');
   renderBarraApp();
+  if (typeof avisoConexao === 'function') avisoConexao();
   if (estado.modulo === 'inicio' && area() && !sugeriuInstalar) { sugeriuInstalar = true; talvezSugerirInstalar(); }   // redesenho em segundo plano não fecha a janela aberta
   atualizarCabecalho();
   icones();
@@ -299,6 +303,15 @@ function escolherArea(id, destino = 'inicio') {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 let tituloApp = null;   // nome da tela atual, usado na barra de app do celular
+// Botão grande "Baixar Questões" ao lado do cartão Novidade (tela inicial).
+function baixarENovidade() {
+  const botao = `<button onclick="irBaixadas('escolher')" class="w-full h-full min-h-[76px] rounded-2xl p-4 flex items-center gap-3 text-left bg-yellow-400 hover:bg-yellow-300 text-indigo-950 shadow-lg shadow-yellow-500/30 ring-2 ring-yellow-300/60 transition-colors">
+    <span class="w-11 h-11 shrink-0 rounded-xl bg-indigo-950 text-yellow-300 flex items-center justify-center"><i data-lucide="download" class="w-6 h-6"></i></span>
+    <span class="min-w-0"><span class="block font-extrabold text-base leading-tight">Baixar Questões</span><span class="block text-[11px] font-semibold text-indigo-950/75 mt-0.5">Estude mesmo sem internet</span></span>
+  </button>`;
+  const novidade = typeof cartaoClaude === 'function' ? cartaoClaude() : '';
+  return `<div class="grid grid-cols-2 gap-3 items-start">${botao}<div class="min-w-0">${novidade}</div></div>`;
+}
 function cabecalhoModulo(rotulo, titulo, sub) {
   tituloApp = { rotulo, titulo };
   return `<div class="pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
@@ -424,7 +437,7 @@ function renderInicio() {
       </div>
       ${typeof fraseDoDia === 'function' ? `<p class="relative mt-5 pt-4 border-t border-white/20 text-sm italic text-indigo-100">“${esc(fraseDoDia())}”</p>` : ''}
     </div>
-    ${typeof cartaoClaude === 'function' ? `<div class="hidden lg:block">${cartaoClaude()}</div>` : ''}
+    <div class="hidden lg:block">${baixarENovidade()}</div>
     </div>
     <div class="space-y-4 min-w-0">
     ${typeof blocoEstudoDeHoje === 'function' ? blocoEstudoDeHoje() : `<div class="rounded-2xl p-5 bg-yellow-400 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-yellow-500/20">
@@ -446,7 +459,7 @@ function renderInicio() {
         <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
       </button>
     </div>
-    ${typeof cartaoClaude === 'function' ? `<div class="lg:hidden">${cartaoClaude()}</div>` : ''}
+    <div class="lg:hidden">${baixarENovidade()}</div>
     ${breve ? `<p class="text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`;
 }
 
