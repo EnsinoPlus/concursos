@@ -47,6 +47,14 @@ function renderPerfil() {
       </div>
     </div>
 
+    <div class="rounded-xl p-4 border border-yellow-400/60 bg-yellow-50 dark:bg-yellow-400/10 flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-yellow-300">Meu plano</p>
+        <p class="text-sm font-extrabold">${esc(acesso && acesso.motivo === 'teste' ? 'Teste grátis' : (p.plano || 'Sem plano'))}${p.plano_validade ? ` <span class="font-normal text-xs text-slate-600 dark:text-slate-400">• válido até ${String(p.plano_validade).slice(0, 10).split('-').reverse().join('/')}</span>` : ''}</p>
+      </div>
+      <button type="button" onclick="abrir('planos')" class="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-bold text-xs inline-flex items-center gap-2"><i data-lucide="crown" class="w-4 h-4"></i> Ver planos e preços</button>
+    </div>
+
     <form onsubmit="salvarPerfil(event)" class="grid sm:grid-cols-2 gap-4">
       <label class="text-xs font-bold sm:col-span-2">Nome completo<input name="nome" required minlength="2" maxlength="120" value="${esc(p.nome || '')}" class="${campo} mt-1" autocomplete="name"></label>
       <label class="text-xs font-bold">E-mail<input value="${esc(p.email)}" disabled class="${campo} mt-1 opacity-60"><span class="font-normal text-[11px] text-slate-500">O e-mail é o do seu login e não muda aqui.</span></label>

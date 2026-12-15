@@ -230,6 +230,8 @@ function atualizarCabecalho() {
   const a = area();
   document.getElementById('label-area').textContent = a ? `Área: ${a.nome}` : 'Escolha sua área';
   renderMenus();
+  // Botão Planos do topo só na tela inicial; nas outras telas ele fica dentro do perfil.
+  const bp = document.getElementById('btn-planos'); if (bp) bp.style.display = estado.modulo === 'inicio' ? '' : 'none';
 }
 // destino: tela aberta depois da escolha (a janela "Trocar de área" leva direto ao Caderno de Questões).
 function escolherArea(id, destino = 'inicio') {
@@ -244,7 +246,7 @@ function escolherArea(id, destino = 'inicio') {
 }
 function cabecalhoModulo(rotulo, titulo, sub) {
   return `<div class="pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
-    <button onclick="abrir('inicio')" class="toque text-[11px] font-bold text-slate-500 hover:text-indigo-600 inline-flex items-center gap-1 sm:mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Voltar à sala de estudos</button>
+    <button onclick="abrir('inicio')" class="toque mb-4 inline-flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-yellow-400 dark:hover:bg-yellow-300 text-white dark:text-indigo-950 font-bold text-sm shadow-md"><i data-lucide="arrow-left" class="w-5 h-5"></i> Voltar ao início</button>
     <span class="block text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">${rotulo}</span>
     <h2 class="text-xl font-bold text-slate-900 dark:text-white mt-0.5">${titulo}</h2>
     ${sub ? `<p class="text-xs text-slate-600 dark:text-slate-400 mt-1">${sub}</p>` : ''}

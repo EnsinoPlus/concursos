@@ -112,7 +112,7 @@ function mudarCompra(campo, valor) {
 }
 function telaCompra() {
   const c = compra, preco = PLANOS[c.plano].preco, max = PLANOS.anual.parcelas || 12;
-  const voltar = `<button onclick="desistirDeAssinar()" class="toque text-[11px] font-bold text-slate-500 hover:text-indigo-600 inline-flex items-center gap-1"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Voltar aos planos</button>`;
+  const voltar = `<button onclick="desistirDeAssinar()" class="toque mb-4 inline-flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-yellow-400 dark:hover:bg-yellow-300 text-white dark:text-indigo-950 font-bold text-sm shadow-md"><i data-lucide="arrow-left" class="w-5 h-5"></i> Voltar aos planos</button>`;
   const topo = `${voltar}<h2 class="text-xl font-bold">Plano ${NOME_PLANO[c.plano]} <span class="text-slate-500 font-semibold">• ${brl(preco)}</span></h2>`;
   if (c.pedido) return `<div class="${CARTAO} max-w-lg mx-auto space-y-4">${topo}${telaPagamento(c.pedido)}</div>`;
   const opcao = (v, titulo, texto, icone) => `<button type="button" onclick="mudarCompra('forma', '${v}')" aria-pressed="${c.forma === v}" class="text-left p-4 rounded-xl border ${c.forma === v ? 'border-indigo-500 ring-2 ring-indigo-300 dark:ring-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30' : 'border-slate-300 dark:border-slate-700'}">
