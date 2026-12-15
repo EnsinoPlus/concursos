@@ -108,7 +108,7 @@ function blocoEstudoDeHoje() {
       <div class="min-w-0 flex-1"><p class="text-sm font-bold ${t.feito ? 'line-through opacity-60' : ''}">${esc(t.titulo)}</p><p class="text-[11px] text-indigo-900/80 dark:text-slate-400">${esc(t.detalhe)}</p></div>
       ${t.feito ? '' : `<button onclick="${t.acao}" class="toque shrink-0 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">${t.botao}</button>`}
     </li>`;
-  return `<div class="rounded-2xl p-5 bg-yellow-400 dark:bg-slate-900 dark:border dark:border-yellow-400/40 text-indigo-950 dark:text-white shadow-lg shadow-yellow-500/20 dark:shadow-none space-y-4">
+  return `<div class="rounded-2xl p-5 bg-[#ecdfa6] border border-yellow-600/30 dark:bg-slate-900 dark:border-yellow-400/40 text-indigo-950 dark:text-white shadow-sm dark:shadow-none space-y-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-yellow-300">${c ? 'Sua trilha' : 'Trilha automática'}</p>

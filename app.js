@@ -63,7 +63,7 @@ const COR = {
   cyan: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
   orange: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
 };
-const CARTAO = 'bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none';
+const CARTAO = 'bg-white dark:bg-slate-900/90 backdrop-blur-sm rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none';
 const BOTAO = 'px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-bold text-xs shadow-lg shadow-yellow-500/25 inline-flex items-center justify-center gap-2 transition-colors';
 const BOTAO2 = 'px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs inline-flex items-center justify-center gap-2 transition-colors';
 
@@ -962,6 +962,7 @@ function renderLateral() {
       <p class="relative text-lg font-extrabold leading-snug mt-2"><span class="text-yellow-500">“</span>${esc(fraseDoDia())}<span class="text-yellow-500">”</span></p>
     </div>`;
   }
+  if (estado.modulo === 'inicio' && typeof cartaoClaude === 'function') html += cartaoClaude();
   html += `<div class="${CARTAO} !p-5 space-y-3">
     <h3 class="font-bold text-xs uppercase tracking-wider flex items-center gap-1.5"><i data-lucide="compass" class="w-4 h-4 text-indigo-600"></i> Guia rápido</h3>
     <ol class="space-y-2.5">${passos.map((p, i) => `<li class="flex gap-2.5 text-xs text-slate-700 dark:text-slate-300"><span class="w-5 h-5 shrink-0 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-[10px]">${i + 1}</span><span>${p}</span></li>`).join('')}</ol>

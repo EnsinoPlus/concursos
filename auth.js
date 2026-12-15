@@ -133,7 +133,7 @@ function telaApresentacao(form) {
         <div><span class="font-extrabold text-sm block leading-tight text-white">Ensino Plus</span><span class="text-[10px] tracking-[.2em] text-yellow-300 font-bold">CONCURSOS</span></div>
       </div>
       <nav class="hidden md:flex items-center gap-6 text-xs font-semibold text-indigo-100">
-        <a href="#ap-recursos" class="hover:text-white">Recursos</a><a href="#ap-como" class="hover:text-white">Como funciona</a>${planos ? '<a href="#ap-planos" class="hover:text-white">Planos</a>' : ''}<a href="#ap-duvidas" class="hover:text-white">Dúvidas</a>
+        <a href="#ap-recursos" class="hover:text-white">Recursos</a><a href="#ap-como" class="hover:text-white">Como funciona</a><a href="#ap-claude" class="hover:text-white">Estudar com IA</a>${planos ? '<a href="#ap-planos" class="hover:text-white">Planos</a>' : ''}<a href="#ap-duvidas" class="hover:text-white">Dúvidas</a>
       </nav>
       <div class="flex items-center gap-2">
         <button onclick="irParaFormulario('entrar')" class="toque px-3 py-2 rounded-xl text-xs font-bold text-white hover:bg-white/15">Entrar</button>
@@ -196,6 +196,8 @@ function telaApresentacao(form) {
     <blockquote class="text-2xl sm:text-3xl font-extrabold leading-snug tracking-tight mt-3"><span class="text-yellow-500">“</span>${esc(fraseDoDia())}<span class="text-yellow-500">”</span></blockquote>
   </section>
 
+  ${secaoClaude()}
+
   ${planos}
 
   <section id="ap-duvidas" class="max-w-3xl mx-auto px-5 py-14 scroll-mt-16">
@@ -205,6 +207,7 @@ function telaApresentacao(form) {
       ${teste ? duvida('Preciso de cartão para testar?', `Não. Ao criar a conta você usa tudo grátis por ${teste}. Depois, se gostar, escolhe um plano.`) : ''}
       ${duvida('Para quais concursos serve?', 'O foco são os concursos trabalhistas: TRT, TST, MPT e Auditoria-Fiscal do Trabalho. Também há outras áreas, e as matérias básicas (Português, Raciocínio Lógico, Informática e outras) valem para todas.')}
       ${duvida('Funciona no celular?', 'Sim. O site funciona no navegador do celular, do tablet e do computador. Você também pode adicionar o atalho na tela inicial do celular.')}
+      ${duvida('Posso estudar pelo Claude, ChatGPT ou Gemini?', 'Sim. Conecte sua conta seguindo os passos da seção "Estude conversando com o Claude ou outra IA". O mesmo endereço funciona em qualquer IA que aceite conectores MCP (depende do plano de cada uma). A IA passa questões, revisa flashcards e mostra o estudo de hoje, e tudo fica salvo no seu progresso.')}
       ${duvida('Meu progresso fica salvo?', 'Sim. Questões respondidas, flashcards, edital e cronograma ficam salvos na sua conta e aparecem em qualquer aparelho em que você entrar.')}
       ${cobrancaAtiva ? duvida('Posso cancelar?', 'Sim. Você pode cancelar a renovação quando quiser e desistir da compra em até 7 dias, com devolução do valor.') : ''}
     </div>
@@ -413,3 +416,62 @@ async function registrarAluno(token) {
 }
 
 iniciarLogin();
+
+// ---------- Estudar com o Claude (conector MCP) ----------
+const PASSOS_CLAUDE = [
+  'No Claude (site, computador ou celular), abra <b>Configurações</b> e depois <b>Conectores</b>.',
+  'Clique em <b>Adicionar conector personalizado</b>, dê o nome <b>Ensino Plus Concursos</b> e cole o endereço abaixo.',
+  'Clique em <b>Conectar</b>, entre com o e-mail e a senha do Ensino Plus Concursos e clique em <b>Permitir</b>.',
+  'Pronto. Peça ao Claude, por exemplo: <i>"Qual é o meu estudo de hoje?"</i>'
+];
+const PEDIDOS_CLAUDE = ['Qual é o meu estudo de hoje?', 'Me passa uma questão de Direito do Trabalho', 'Vamos revisar meus flashcards', 'Monte meu cronograma: prova em março, 2 horas por dia, de segunda a sexta', 'Em quais matérias estou mais fraco?'];
+function enderecoMcp() { return location.origin + '/mcp'; }
+function copiarMcp(botao) {
+  const ok = () => { const t = botao.innerHTML; botao.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> Copiado'; lucide.createIcons(); setTimeout(() => { botao.innerHTML = t; lucide.createIcons(); }, 2000); };
+  if (navigator.clipboard) navigator.clipboard.writeText(enderecoMcp()).then(ok, () => prompt('Copie o endereço:', enderecoMcp()));
+  else prompt('Copie o endereço:', enderecoMcp());
+}
+function caixaEnderecoMcp() {
+  return `<div class="flex items-stretch gap-2">
+    <code class="flex-1 min-w-0 truncate text-xs font-mono px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 select-all">${esc(enderecoMcp())}</code>
+    <button type="button" onclick="copiarMcp(this)" class="toque shrink-0 inline-flex items-center gap-1.5 px-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-xs font-bold"><i data-lucide="copy" class="w-4 h-4"></i> Copiar</button>
+  </div>`;
+}
+function listaPassosClaude(tamanho) {
+  return `<ol class="space-y-2.5">${PASSOS_CLAUDE.map((p, i) => `<li class="flex gap-2.5 ${tamanho} text-slate-700 dark:text-slate-300"><span class="w-5 h-5 shrink-0 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-[10px]">${i + 1}</span><span>${p}</span></li>`).join('')}</ol>`;
+}
+// Seção da tela de apresentação.
+function secaoClaude() {
+  return `<section id="ap-claude" class="max-w-6xl mx-auto px-5 py-14 scroll-mt-16">
+    <div class="grid lg:grid-cols-2 gap-8 items-center">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Novidade</p>
+        <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">Estude conversando com o Claude ou outra IA</h2>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-3">Conecte sua conta ao Claude, a inteligência artificial da Anthropic. Ele passa questões sem entregar a resposta, explica o seu erro, revisa flashcards com você e monta o cronograma. Tudo fica salvo no seu progresso aqui no site. Também funciona com outras IAs que aceitam conectores MCP, como o ChatGPT e o Gemini.</p>
+        <div class="flex flex-wrap gap-2 mt-5">${PEDIDOS_CLAUDE.map(p => `<span class="text-xs px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">“${p}”</span>`).join('')}</div>
+      </div>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <h3 class="font-extrabold flex items-center gap-2"><i data-lucide="plug" class="w-5 h-5 text-indigo-600 dark:text-yellow-300"></i> Como conectar</h3>
+        ${listaPassosClaude('text-sm')}
+        <div><p class="text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1.5">Endereço do conector</p>${caixaEnderecoMcp()}</div>
+        <div class="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900 p-3 text-xs text-slate-700 dark:text-slate-300"><b class="text-indigo-700 dark:text-yellow-300">Usa outra IA?</b> O mesmo endereço funciona em outras IAs que aceitam conectores MCP, como o ChatGPT e o Gemini (depende do plano de cada uma). Procure a opção de adicionar um conector ou servidor MCP, cole o endereço e entre com sua conta do Ensino Plus Concursos.</div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">É preciso ter conta no Ensino Plus Concursos. O Claude não vê sua senha nem seus dados de pagamento. Os conectores personalizados dependem do plano da sua conta na IA.</p>
+      </div>
+    </div>
+  </section>`;
+}
+// Cartão da página inicial de quem já entrou.
+function cartaoClaude() {
+  return `<details class="bg-white/90 dark:bg-slate-900/90 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none group">
+    <summary class="cursor-pointer list-none flex items-center justify-between gap-2">
+      <span><span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Novidade</span><span class="block font-extrabold text-sm mt-0.5">Estude com o Claude ou outra IA</span></span>
+      <i data-lucide="chevron-down" class="w-4 h-4 transition group-open:rotate-180"></i>
+    </summary>
+    <div class="space-y-3 mt-3">
+      <p class="text-xs text-slate-600 dark:text-slate-400">Conecte sua conta ao Claude para resolver questões, revisar flashcards e ver o estudo de hoje conversando. O que você fizer lá aparece aqui.</p>
+      ${listaPassosClaude('text-xs')}
+      ${caixaEnderecoMcp()}
+      <div class="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900 p-3 text-xs text-slate-700 dark:text-slate-300"><b class="text-indigo-700 dark:text-yellow-300">Usa outra IA?</b> O mesmo endereço funciona em outras IAs que aceitam conectores MCP, como o ChatGPT e o Gemini (depende do plano de cada uma). Procure a opção de adicionar um conector ou servidor MCP, cole o endereço e entre com sua conta do Ensino Plus Concursos.</div>
+    </div>
+  </details>`;
+}
