@@ -1001,7 +1001,7 @@ async function abaConcursos() {
   const rasc = CONCURSOS_ADM.filter(c => !c.publicado), pub = CONCURSOS_ADM.filter(c => c.publicado);
   const linha = c => { const [rot, cor] = SITUACAO_ROT[c.situacao] || ['—', '']; return `<div class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
     <div class="min-w-0 flex-1"><p class="text-sm font-bold">${esc(c.orgao)} <span class="font-normal text-slate-500">· ${esc(c.banca || 'banca?')} · ${esc(c.uf || '')}</span></p>
-    <p class="text-[11px] text-slate-500">Inscrições ${dataBR(c.inscricoes_inicio)} a ${dataBR(c.inscricoes_fim)} · Prova ${dataBR(c.prova_data)} · ${c.cargos.length} cargo(s) · ${c.origem === 'ia' ? 'lido pela IA' : c.origem === 'robo' ? 'achado pelo robô' : 'manual'}</p></div>
+    <p class="text-[11px] text-slate-500">Inscrições ${dataBR(c.inscricoes_inicio)} a ${dataBR(c.inscricoes_fim)} · Prova ${dataBR(c.prova_data)} · ${c.cargos.length} cargo(s) · ${c.origem === 'ia' ? 'lido pela IA' : c.origem === 'robo' ? (c.publicado ? 'publicado pelo robô, sem conferência' : 'achado pelo robô') : c.origem === 'conferido' ? 'conferido pela equipe' : 'manual'}</p></div>
     <span class="hidden sm:inline px-2 py-0.5 rounded-full text-[10px] font-bold ${cor}">${rot}</span>
     <button onclick="editarConcurso(${c.id})" class="${BOTAO2}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Abrir</button></div>`; };
   conteudo(`<div class="space-y-4">
@@ -1066,7 +1066,7 @@ function lerFormConcurso() {
 async function salvarConcurso(publicar) {
   lerFormConcurso();
   if (!concEdit.orgao) { aviso('Informe o órgão.', true); return; }
-  const corpo = { ...concEdit, publicado: publicar }; delete corpo.id; delete corpo.situacao; delete corpo.criado_em; delete corpo.atualizado_em;
+  const corpo = { ...concEdit, publicado: publicar, origem: 'conferido' }; delete corpo.id; delete corpo.situacao; delete corpo.criado_em; delete corpo.atualizado_em;
   try {
     await api('/admin/concursos' + (concEdit.id ? '/' + concEdit.id : ''), { method: concEdit.id ? 'PUT' : 'POST', body: JSON.stringify(corpo) });
     aviso(publicar ? 'Publicado. Já aparece para os alunos.' : 'Guardado em "A conferir".'); concEdit = null; await abaConcursos(); icones();
@@ -1086,7 +1086,7 @@ function cartaoRobo(r) {
   return `<div class="${CARTAO} space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-bold inline-flex items-center gap-1.5"><i data-lucide="bot" class="w-4 h-4"></i>Robô de concursos</p>
       <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${c.ativo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">${c.ativo ? 'Ligado' : 'Desligado'}</span></div>
-    <p class="text-xs text-slate-500">Todo dia, a partir das ${c.hora}h, lê as páginas oficiais da FCC, FGV e Cebraspe. Edital novo é lido pela IA e entra em "A conferir" (os trabalhistas primeiro). Lê no máximo ${c.limite} editais por dia; o resto fica para o dia seguinte. Você recebe um e-mail quando há novidade.</p>
+    <p class="text-xs text-slate-500">Todo dia, a partir das ${c.hora}h, lê as páginas oficiais da FCC, FGV e Cebraspe. Edital novo é lido pela IA (os trabalhistas primeiro): se passa na checagem automática (órgão, banca, cargos e datas que fazem sentido), já vai para o site; se não, fica em "A conferir". Lê no máximo ${c.limite} editais por dia; o resto fica para o dia seguinte. Você recebe um e-mail quando há novidade.</p>
     ${!r.pode_rodar ? '<p class="text-xs text-rose-600">Falta a chave da IA (ROUTER9_API_KEY) neste servidor: o robô não roda aqui.</p>' : ''}
     ${u ? `<div class="text-xs"><p class="font-bold">Última rodada: ${data(u.inicio)} · ${u.novos.length} novo(s), ${u.antigos} antigo(s) ignorado(s)${u.pendentes ? `, ${u.pendentes} na fila` : ''}</p><ul class="list-disc pl-5 mt-1 text-slate-600 dark:text-slate-400">${fontes}</ul></div>` : '<p class="text-xs text-slate-500">Ainda não rodou.</p>'}
     ${Object.keys(porFonte).length ? `<p class="text-[11px] text-slate-500">${Object.entries(porFonte).map(([f, l]) => `<b>${esc(f)}</b>: ${l.join(', ')}`).join(' · ')}</p>` : ''}

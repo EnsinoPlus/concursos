@@ -3,7 +3,8 @@
 Como funciona:
 - Lê a lista de concursos de cada banca (só fontes oficiais: FCC, FGV e Cebraspe por enquanto).
 - O que ainda não foi visto (tabela concursos_vistos) tem o edital lido pela IA (concursos.extrair_do_edital)
-  e entra em concursos como "a conferir" (publicado = false, origem = 'robo'). Nada é publicado sozinho.
+  e entra em concursos (origem = 'robo'). Se passa na checagem automática (checagem()), já é publicado,
+  com o aviso para o aluno conferir o edital; se não, fica "a conferir" (publicado = false).
 - Concurso antigo (prova ou inscrições já passadas há tempo) só é marcado como visto, sem entrar na lista.
 - Prioridade para a área Trabalhista (TRT, TST, MPT, Auditor-Fiscal do Trabalho), lidos primeiro.
 - No máximo `limite` editais por rodada, para não gastar IA demais de uma vez; o resto fica para o dia seguinte.
@@ -210,6 +211,37 @@ def _antigo(d: dict) -> bool:
     return bool(fim and fim < hoje - datetime.timedelta(days=60))
 
 
+def checagem(d: dict) -> list[str]:
+    """Problemas que impedem a publicação automática. Lista vazia = pode publicar sozinho."""
+    hoje = datetime.date.today()
+    def dia(k):
+        try:
+            return datetime.date.fromisoformat((d.get(k) or "")[:10])
+        except ValueError:
+            return None
+    ini, fim, prova = dia("inscricoes_inicio"), dia("inscricoes_fim"), dia("prova_data")
+    p = []
+    if not (d.get("orgao") or "").strip():
+        p.append("sem órgão")
+    if not (d.get("banca") or "").strip():
+        p.append("sem banca")
+    if not [c for c in (d.get("cargos") or []) if (c.get("nome") or "").strip()]:
+        p.append("nenhum cargo lido")
+    if not prova and not fim:
+        p.append("sem data de inscrição nem de prova")
+    if prova and prova < hoje:
+        p.append("prova já passou")
+    if prova and prova > hoje + datetime.timedelta(days=730):
+        p.append("data da prova estranha (mais de 2 anos)")
+    if ini and fim and ini > fim:
+        p.append("inscrição termina antes de começar")
+    if fim and prova and fim > prova:
+        p.append("inscrição termina depois da prova")
+    if not (d.get("edital_url") or "").startswith("http"):
+        p.append("sem link do edital")
+    return p
+
+
 def rodada(forcar: bool = False) -> dict:
     """Lê as fontes, registra o que é novo e lê até `limite` editais. Devolve o resumo."""
     from concursos import Edital, extrair_do_edital, _valores, _CAMPOS, ConcursoDados
@@ -267,7 +299,8 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
                          (p["fonte"], p["chave"]))
                 resumo["antigos"] += 1
                 continue
-            d["origem"], d["publicado"] = "robo", False
+            problemas = checagem(d)
+            d["origem"], d["publicado"] = "robo", not problemas
             if not d.get("orgao"):
                 d["orgao"] = p["titulo"] or p["chave"]
             if not d.get("banca"):
@@ -278,6 +311,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
             consulta("""update concursos_vistos set estado = 'lido', concurso_id = %s, erro = null, atualizado_em = now()
                         where fonte = %s and chave = %s returning chave""", (novo["id"], p["fonte"], p["chave"]))
             resumo["novos"].append({"id": novo["id"], "orgao": novo["orgao"], "banca": novo["banca"],
+                                    "publicado": not problemas, "problemas": problemas,
                                     "trabalhista": bool(TRABALHISTA.search((p["titulo"] or "") + " " + novo["orgao"]))})
         except Exception as e:
             detalhe = getattr(e, "detail", None) or str(e)
@@ -302,14 +336,19 @@ def _avisar(resumo: dict):
         from html import escape
         site = (os.environ.get("SITE_URL") or "").rstrip("/")
         novos = sorted(resumo["novos"], key=lambda n: not n["trabalhista"])
-        itens = "".join(f'<li>{"⭐ " if n["trabalhista"] else ""}{escape(n["orgao"])} ({escape(n["banca"] or "")})</li>' for n in novos)
+        linha = lambda n: f'<li>{"⭐ " if n["trabalhista"] else ""}{escape(n["orgao"])} ({escape(n["banca"] or "")})' + \
+            (f' <span style="color:#b45309">— {escape(", ".join(n.get("problemas") or []))}</span>' if n.get("problemas") else "") + "</li>"
+        pub = [n for n in novos if n.get("publicado")]
+        conf = [n for n in novos if not n.get("publicado")]
+        itens = ((f'<p style="font-size:13px;font-weight:bold;color:#047857">Publicados no site (passaram na checagem):</p><ul>{"".join(map(linha, pub))}</ul>' if pub else "") +
+                 (f'<p style="font-size:13px;font-weight:bold;color:#b45309">Esperando você conferir:</p><ul>{"".join(map(linha, conf))}</ul>' if conf else ""))
         erros = "".join(f"<li>{escape(e)}</li>" for e in resumo["erros"])
-        extra = (f'<ul style="font-size:14px;line-height:1.6;color:#0f1a45">{itens}</ul>' if itens else "") + \
+        extra = (f'<div style="font-size:14px;line-height:1.6;color:#0f1a45">{itens}</div>' if itens else "") + \
                 (f'<p style="font-size:13px;color:#b91c1c">Não consegui ler:</p><ul style="font-size:13px;color:#b91c1c">{erros}</ul>' if erros else "")
         n = len(novos)
-        assunto = f"{n} concurso{'s' if n != 1 else ''} novo{'s' if n != 1 else ''} para conferir" if n else "Robô de concursos: uma banca não foi lida"
-        texto = ("O robô achou editais novos nas páginas oficiais das bancas. Eles estão em <b>A conferir</b>; "
-                 "nada aparece para os alunos antes de você publicar." if n else "Alguma página de banca não pôde ser lida hoje.")
+        assunto = (f"Concursos: {len(pub)} publicado(s), {len(conf)} para conferir" if n else "Robô de concursos: uma banca não foi lida")
+        texto = ("O robô achou editais novos nas páginas oficiais das bancas. Os que passaram na checagem automática já estão no site, "
+                 "com o aviso para o aluno conferir o edital; os outros estão em <b>A conferir</b>." if n else "Alguma página de banca não pôde ser lida hoje.")
         _enviar_email(para, None, assunto, assunto, texto, "Abrir o painel", site + "/admin.html",
                       aviso="Aviso automático do robô de concursos.", extra_html=extra)
     except Exception as e:

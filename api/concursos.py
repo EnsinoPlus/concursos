@@ -86,7 +86,7 @@ def _saida(c: dict) -> dict:
 def listar_concursos():
     """Concursos publicados (informação pública, tirada dos editais oficiais)."""
     linhas = consulta("""select id, orgao, banca, uf, areas, previsto, inscricoes_inicio, inscricoes_fim, isencao_fim,
-        prova_data, taxa, cidades, cargos, edital_url, resumo, atualizado_em
+        prova_data, taxa, cidades, cargos, edital_url, resumo, origem, atualizado_em
         from concursos where publicado order by coalesce(prova_data, inscricoes_fim, '2999-01-01'), orgao""")
     return {"concursos": [_saida(c) for c in linhas]}
 
@@ -159,7 +159,7 @@ def _valores(d: ConcursoDados):
     return (orgao, _banca(d.banca), d.uf.strip().upper()[:20], [a for a in d.areas if a][:20], d.previsto,
             _data(d.inscricoes_inicio), _data(d.inscricoes_fim), _data(d.isencao_fim), _data(d.prova_data),
             d.taxa.strip()[:200], d.cidades.strip()[:1000], Jsonb(cargos), url, d.resumo.strip()[:2000],
-            d.publicado, d.origem if d.origem in ("manual", "ia", "robo") else "manual")
+            d.publicado, d.origem if d.origem in ("manual", "ia", "robo", "conferido") else "manual")
 
 
 _CAMPOS = "orgao, banca, uf, areas, previsto, inscricoes_inicio, inscricoes_fim, isencao_fim, prova_data, taxa, cidades, cargos, edital_url, resumo, publicado, origem"
