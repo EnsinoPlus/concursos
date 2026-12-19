@@ -11,6 +11,7 @@ import io
 import json
 import os
 import re
+import time
 import urllib.request
 from html.parser import HTMLParser
 
@@ -336,24 +337,53 @@ _SINAL_COTA = re.compile(r"\b(429|403)\b|rate.?limit|quota|limit exceeded|too ma
 
 
 def _perguntar_ia(texto: str, areas: list[dict], robo: bool = False) -> dict:
+    return chamar_ia(_PEDIDO % ", ".join(f"{a['id']} ({a['nome']})" for a in areas) + texto, robo=robo)
+
+
+def _aos_poucos(r, prazo: float) -> str:
+    """Junta a resposta que a IA manda em pedaços (SSE). Se vier inteira, num JSON só, também serve."""
+    partes, cru = [], []
+    for linha in r:
+        if time.time() > prazo:
+            raise TimeoutError("a resposta passou do tempo")
+        linha = linha.decode("utf-8", "ignore").strip()
+        if not linha.startswith("data:"):
+            cru.append(linha)
+            continue
+        linha = linha[5:].strip()
+        if not linha or linha == "[DONE]":
+            continue
+        d = json.loads(linha)
+        if d.get("error"):
+            raise RuntimeError(json.dumps(d["error"], ensure_ascii=False)[:300])
+        for c in d.get("choices") or []:
+            partes.append((c.get("delta") or {}).get("content") or "")
+    if not partes and "".join(cru):
+        return json.loads("\n".join(cru))["choices"][0]["message"]["content"] or ""
+    return "".join(partes)
+
+
+def chamar_ia(pedido: str, robo: bool = False, longa: bool = False) -> dict:
+    """Manda o pedido à IA e devolve o JSON da resposta. robo=True: um só modelo, e para ao ver limite de uso.
+    longa=True: resposta grande, recebida aos poucos e com pouco raciocínio (mais rápida e mais barata)."""
     url = os.environ.get("ROUTER9_URL", "https://ensinoplus-9router.n697dr.easypanel.host/v1").rstrip("/")
     chave = os.environ.get("ROUTER9_API_KEY", "")
     if not chave:
         raise HTTPException(503, "A leitura com IA ainda não está configurada no servidor (falta ROUTER9_API_KEY).")
-    lista = ", ".join(f"{a['id']} ({a['nome']})" for a in areas)
     # Lista de modelos em ordem: se um estiver fora do ar no 9router, tenta o próximo.
     modelos = [m.strip() for m in os.environ.get("ROUTER9_MODELO", "cx/gpt-6.2-sol,cx/gpt-6.1-sol,combo1").split(",") if m.strip()]
     if robo:   # o robô usa só o primeiro modelo: não passa para outros que outras ferramentas usam
         modelos = modelos[:1]
     falhas, conteudo = [], None
     for modelo in modelos:
-        corpo = {"model": modelo, "messages": [{"role": "user", "content": _PEDIDO % lista + texto}]}
+        corpo = {"model": modelo, "messages": [{"role": "user", "content": pedido}]}
+        if longa:
+            corpo.update({"stream": True, "reasoning_effort": "low"})
         req = urllib.request.Request(url + "/chat/completions", data=json.dumps(corpo).encode(),
                                      headers={"Authorization": "Bearer " + chave, "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=240) as r:
-                resposta = json.loads(r.read())
-            conteudo = resposta["choices"][0]["message"]["content"] or ""
+                conteudo = _aos_poucos(r, time.time() + 420) if longa else json.loads(r.read())["choices"][0]["message"]["content"] or ""
             break
         except Exception as e:
             detalhe = str(e)

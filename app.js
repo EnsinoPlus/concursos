@@ -261,7 +261,7 @@ function abrir(modulo, rolarParaAreas) {
   tituloApp = null;
   const render = {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
-    cronograma: () => renderCronograma(), edital: renderEdital, simulado: () => renderEstatisticas(), desempenho: () => renderEstatisticas(), pegadinhas: renderPegadinhas, recursos: renderRecursos,
+    cronograma: () => renderCronograma(), edital: () => paginaEdital(), simulado: () => renderEstatisticas(), desempenho: () => renderEstatisticas(), pegadinhas: renderPegadinhas, recursos: renderRecursos,
     baixadas: () => renderBaixadas(),
     mapa: () => renderMapa(),
     concursos: () => renderConcursos(),

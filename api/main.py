@@ -621,6 +621,16 @@ except Exception as _e:
     print("Aviso: robô de concursos não preparado agora:", _e)
 
 
+# Meu edital: o aluno envia o edital dele e estuda pelos tópicos do cargo (meuedital.py).
+from meuedital import rota as _rota_meu_edital, preparar_tabelas as _preparar_meu_edital  # noqa: E402
+
+app.include_router(_rota_meu_edital)
+try:
+    _preparar_meu_edital()
+except Exception as _e:
+    print("Aviso: tabelas de meu edital não preparadas agora:", _e)
+
+
 # Busca nas questões (busca.py).
 from busca import rota as _rota_busca  # noqa: E402
 

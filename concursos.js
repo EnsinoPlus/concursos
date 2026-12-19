@@ -104,6 +104,7 @@ function paginaConcurso(c) {
     ${cargos ? `<div>${titulo('Cargos, vagas e salário inicial')}${cargos}</div>` : ''}
     ${c.cidades ? `<div>${titulo('Onde é a prova')}<p class="text-sm">${esc(c.cidades)}</p></div>` : ''}
     <div class="space-y-2">${titulo('Estudar para este concurso')}
+      ${c.edital_url ? atalho('list-checks', 'Estudar pelos tópicos deste edital', `abrirFormEdital(${c.id})`) : ''}
       ${temQuestoes ? atalho('check-square', 'Questões da ' + esc(c.banca) + ' no Caderno', `treinarBancaConcurso(${c.id})`) : ''}
       ${c.banca ? atalho('flame', 'O que mais cai na ' + esc(c.banca) + ' (Mapa de Calor)', `mapaDoConcurso(${c.id})`) : ''}
       ${c.prova_data && falta > 0 ? atalho('calendar-days', 'Montar meu cronograma até ' + dataConc(c.prova_data), `cronogramaDoConcurso(${c.id})`) : ''}
