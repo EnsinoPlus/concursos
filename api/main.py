@@ -215,6 +215,107 @@ def questoes(
     return {"total": total, "questoes": linhas}
 
 
+# ---------- FILTROS DO CADERNO (banca, órgão, ano, cargo, assunto, tipo) ----------
+# Bancas e cargos vêm escritos de jeitos diferentes (CESPE e CEBRASPE, "Advogado(a)" e "Advogado"): o filtro junta.
+SQL_BANCA = """(case when coalesce(q.origem->>'banca', '') = '' then null
+    when upper(q.origem->>'banca') in ('CESPE', 'CEBRASPE') or q.origem->>'banca' ilike 'cespe/%%' then 'Cebraspe'
+    when q.origem->>'banca' ilike 'fgv%%' then 'FGV'
+    when q.origem->>'banca' = 'FCC' or q.origem->>'banca' ilike 'funda__o carlos chagas' then 'FCC'
+    when q.origem->>'banca' ilike '%%cesgranrio%%' then 'Cesgranrio'
+    when q.origem->>'banca' ilike '%%consulplan%%' then 'Consulplan'
+    when q.origem->>'banca' in ('IV/UFG', 'Instituto Verbena UFG') then 'Instituto Verbena (UFG)'
+    when q.origem->>'banca' ilike 'uno%%chapec%%' or q.origem->>'banca' ilike 'unochapec%%' then 'Unochapecó'
+    else q.origem->>'banca' end)"""
+SQL_CARGO = r"""nullif(trim(regexp_replace(regexp_replace(coalesce(q.origem->>'cargo', ''), '\((a|as|o|os)\)', '', 'g'), '\s+', ' ', 'g')), '')"""
+SQL_ORGAO = "nullif(trim(coalesce(q.origem->>'orgao', '')), '')"
+SQL_ASSUNTO = "nullif(trim(coalesce(q.origem->>'assunto', '')), '')"
+SQL_ANO = r"(case when q.origem->>'ano' ~ '^[0-9]{4}$' then q.origem->>'ano' end)"
+SQL_CERTO_ERRADO = "((select count(*) from jsonb_object_keys(q.alternativas)) = 2)"
+SQL_AREA = """(q.materia = any((select materias from areas where id = %s)::text[])
+              or (m.comum and not coalesce((select so_materias from areas where id = %s), false)))"""
+
+
+@app.get("/api/questoes/filtros")
+def opcoes_de_filtro(request: Request, area: str):
+    """Opções de cada filtro, com quantas questões da área cada uma tem."""
+    exigir_acesso(request)
+    base = f"from questoes q join materias m on m.id = q.materia where {SQL_AREA}"
+    p = (area, area)
+    def contar(expr, ordem="n desc, v"):
+        return consulta(f"select v, count(*)::int as n from (select {expr} as v {base}) x where v is not null group by v order by {ordem}", p)
+    tipos = consulta(f"select {SQL_CERTO_ERRADO} as ce, count(*)::int as n {base} group by 1", p)
+    return {
+        "bancas": contar(SQL_BANCA), "orgaos": contar(SQL_ORGAO), "cargos": contar(SQL_CARGO),
+        "assuntos": contar(SQL_ASSUNTO), "anos": contar(SQL_ANO, "v desc"),
+        "tipos": {("ce" if t["ce"] else "me"): t["n"] for t in tipos},
+    }
+
+
+class Busca(BaseModel):
+    area: str
+    materias: list[str] = []
+    bancas: list[str] = []
+    orgaos: list[str] = []
+    cargos: list[str] = []
+    assuntos: list[str] = []
+    ano_de: int | None = None
+    ano_ate: int | None = None
+    tipo: str | None = None              # "ce" (certo ou errado) ou "me" (múltipla escolha)
+    excluir: list[str] = []              # "não resolvidas": as já respondidas
+    somente: list[str] | None = None     # "errei", "acertei", "favoritas"
+    limite: int = 100
+    inicio: int = 0
+    semente: str = ""
+
+
+@app.post("/api/questoes/busca")
+def buscar_questoes(corpo: Busca, request: Request):
+    """Como /api/questoes em lotes, mas com os filtros do Caderno. Também SEM gabarito."""
+    exigir_acesso(request)
+    filtros, params = [SQL_AREA], [corpo.area, corpo.area]
+    for expr, valores in ((("q.materia"), corpo.materias), (SQL_BANCA, corpo.bancas), (SQL_ORGAO, corpo.orgaos),
+                          (SQL_CARGO, corpo.cargos), (SQL_ASSUNTO, corpo.assuntos)):
+        if valores:
+            filtros.append(f"{expr} = any(%s)")
+            params.append(valores[:300])
+    if corpo.ano_de:
+        filtros.append(f"{SQL_ANO}::int >= %s")
+        params.append(corpo.ano_de)
+    if corpo.ano_ate:
+        filtros.append(f"{SQL_ANO}::int <= %s")
+        params.append(corpo.ano_ate)
+    if corpo.tipo in ("ce", "me"):
+        filtros.append(SQL_CERTO_ERRADO if corpo.tipo == "ce" else f"not {SQL_CERTO_ERRADO}")
+    if corpo.excluir:
+        filtros.append("not (q.id = any(%s))")
+        params.append(corpo.excluir[:5000])
+    if corpo.somente is not None:
+        filtros.append("q.id = any(%s)")
+        params.append(corpo.somente[:5000])
+    where = " and ".join(filtros)
+    origem = """from questoes q join materias m on m.id = q.materia
+                left join textos_base t on t.codigo = q.texto"""
+    campos = """q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem,
+                t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte,
+                exists(select 1 from reportes r where r.questao = q.id and r.status = 'aberto') as em_analise"""
+    limite = max(1, min(corpo.limite, 100))
+    linhas = consulta(
+        f"""select * from (
+                select {campos}, row_number() over (partition by q.materia order by md5(q.id || %s)) as rn
+                {origem} where {where}
+            ) x order by x.rn, md5(x.materia || %s), x.id limit %s offset %s""",
+        (corpo.semente, *params, corpo.semente, limite, max(0, corpo.inicio)),
+    )
+    for linha in linhas:
+        linha.pop("rn", None)
+    resposta = {"questoes": linhas}
+    if corpo.inicio == 0:   # total e total por matéria só na primeira página (a página usa para "Carregadas X de Y")
+        por = consulta(f"select q.materia, count(*)::int as n from questoes q join materias m on m.id = q.materia where {where} group by 1", params)
+        resposta["por_materia"] = {r["materia"]: r["n"] for r in por}
+        resposta["total"] = sum(resposta["por_materia"].values())
+    return resposta
+
+
 class Pacote(BaseModel):
     materias: list[str]
     quantidade: int = 50

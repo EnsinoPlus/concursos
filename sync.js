@@ -3,7 +3,7 @@
 // O navegador continua guardando uma cópia local; a cópia do banco acompanha o aluno
 // em qualquer aparelho. Carregue depois de app.js e auth.js.
 // =====================================================================
-const CHAVES_SYNC = ['areaId', 'respostas', 'dias', 'srs', 'cardsCriados', 'edital', 'editalAbertos', 'redacao', 'cronograma', 'diario'];
+const CHAVES_SYNC = ['areaId', 'respostas', 'dias', 'srs', 'cardsCriados', 'edital', 'editalAbertos', 'redacao', 'cronograma', 'diario', 'favoritas', 'filtrosSalvos'];
 function cargaSync(d) {
   const o = {};
   CHAVES_SYNC.forEach(k => { if (d[k] !== undefined && d[k] !== null) o[k] = d[k]; });

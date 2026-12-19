@@ -296,6 +296,7 @@ function escolherArea(id, destino = 'inicio') {
   const mudou = estado.areaId !== id;
   estado.areaId = id;
   estado.filtroMateria = 'todas';
+  if (mudou && typeof limparFiltrosCaderno === 'function') limparFiltrosCaderno(false);
   estado.qIdx = 0;
   const d = ler(); d.areaId = id; salvar(d);
   if (mudou) carregarQuestoesArea();
@@ -478,22 +479,24 @@ function materiaPorId() { const mapa = {}; QUESTOES.forEach(q => { mapa[q.id] = 
 function renderQuestoes() {
   const lista = questoesFiltradas();
   const todasDaArea = materiasDaArea();
-  const mats = todasDaArea.filter(m => totalDaMateria(m) > 0);
+  const filtrando = typeof temFiltroAvancado === 'function' && temFiltroAvancado();
+  const totalM = m => filtrando ? totalCaderno(m) : totalDaMateria(m);
+  const mats = todasDaArea.filter(m => totalM(m) > 0 || m === estado.filtroMateria);
   const nCarregadas = m => QUESTOES.filter(q => q.materia === m).length;
   const cargaArea = QUESTOES.filter(q => todasDaArea.includes(q.materia)).length;
-  const totalArea = todasDaArea.reduce((t, m) => t + totalDaMateria(m), 0);
+  const totalArea = filtrando && totalFiltro != null ? totalFiltro : todasDaArea.reduce((t, m) => t + totalM(m), 0);
   const cargaAtual = estado.filtroMateria === 'todas' ? cargaArea : nCarregadas(estado.filtroMateria);
-  const totalAtual = estado.filtroMateria === 'todas' ? totalArea : totalDaMateria(estado.filtroMateria);
+  const totalAtual = estado.filtroMateria === 'todas' ? totalArea : totalM(estado.filtroMateria);
   const faltam = cargaAtual < totalAtual;
-  const filtro = `<div class="space-y-1.5"><label class="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 flex-wrap">Matéria:
+  const filtro = `${typeof barraFiltros === 'function' ? barraFiltros() : ''}<div class="space-y-1.5"><label class="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 flex-wrap">Matéria:
     <select onchange="mudarFiltro(this.value)" class="text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">
-      <option value="todas" ${estado.filtroMateria === 'todas' ? 'selected' : ''}>Todas da minha área (${cargaArea} de ${totalArea})</option>
-      ${mats.map(m => `<option value="${m}" ${estado.filtroMateria === m ? 'selected' : ''}>${MATERIAS[m].nome} (${nCarregadas(m)} de ${totalDaMateria(m)})</option>`).join('')}
+      <option value="todas" ${estado.filtroMateria === 'todas' ? 'selected' : ''}>${filtrando ? 'Todas com estes filtros' : 'Todas da minha área'} (${cargaArea} de ${totalArea})</option>
+      ${mats.map(m => `<option value="${m}" ${estado.filtroMateria === m ? 'selected' : ''}>${MATERIAS[m].nome} (${nCarregadas(m)} de ${totalM(m)})</option>`).join('')}
     </select></label>
     ${faltam || estado.carregandoQuestoes ? `<p class="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">${estado.carregandoQuestoes ? 'Carregando questões...' : `Carregadas ${cargaAtual} de ${totalAtual}. A cada visita a sala sorteia um conjunto novo.`}
       ${faltam && !estado.carregandoQuestoes ? `<button onclick="carregarMaisQuestoes()" class="toque font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Carregar mais ${Math.min(LOTE_QUESTOES, totalAtual - cargaAtual)}</button>` : ''}</p>` : ''}</div>`;
   if (!lista.length) {
-    document.getElementById('painel').innerHTML = `<div class="${CARTAO}">${cabecalhoModulo('Prática ativa', 'Caderno de Questões')}${filtro}<p class="text-sm text-slate-600 dark:text-slate-400 mt-4">${estado.carregandoQuestoes ? 'Carregando as questões da sua área...' : 'Ainda não há questões cadastradas para esta matéria.'}</p></div>`;
+    document.getElementById('painel').innerHTML = `<div class="${CARTAO}">${cabecalhoModulo('Prática ativa', 'Caderno de Questões')}${filtro}<p class="text-sm text-slate-600 dark:text-slate-400 mt-4">${estado.carregandoQuestoes ? 'Carregando as questões da sua área...' : filtrando ? '' : 'Ainda não há questões cadastradas para esta matéria.'}</p>${!estado.carregandoQuestoes && filtrando ? semResultadoFiltros() : ''}</div>`;
     return;
   }
   if (estado.qIdx >= lista.length) estado.qIdx = 0;
@@ -535,6 +538,7 @@ function renderQuestoes() {
     <div class="flex items-center justify-between text-xs flex-wrap gap-2">
       <span class="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Questão ${estado.qIdx + 1} de ${lista.length}</span>
       <div class="flex items-center gap-2 flex-wrap">
+        ${typeof botaoFavorita === 'function' ? botaoFavorita(q) : ''}
         ${podePorEmAnalise(q) ? `<button onclick="abrirReporte()" title="Achou erro? Reclame ou proponha uma resposta melhor" class="${BOTAO_ANALISE} py-1"><i data-lucide="search-check" class="w-3.5 h-3.5"></i> Pôr em análise</button>` : ''}
         <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">${MATERIAS[q.materia].nome}</span>
       </div>
@@ -956,7 +960,7 @@ function treinarMateria(m) {
   abrir('questoes');
   if (i < 0) {
     // as questões carregadas já foram respondidas: busca um lote novo antes de dizer que acabou
-    if (lista.length < totalDaMateria(m)) carregarMaisQuestoes();
+    if (lista.length < (typeof totalCaderno === 'function' ? totalCaderno(m) : totalDaMateria(m))) carregarMaisQuestoes();
     else alert(`Você já respondeu todas as questões de ${MATERIAS[m].nome}. Novas questões entram conforme o banco cresce.`);
   }
 }
@@ -1246,6 +1250,7 @@ async function carregarDaAPI() {
 // mais lotes no Caderno. Assim o tamanho do download não cresce quando entram mais questões no banco.
 const TETO_QUESTOES = 500, LOTE_QUESTOES = 100;
 let cargaId = 0, inicioArea = 0;
+function filtrandoCaderno() { return typeof temFiltroAvancado === 'function' && temFiltroAvancado(); }
 function acrescentarQuestoes(lista) {
   const ja = new Set(QUESTOES.map(q => q.id));
   lista.filter(q => !ja.has(q.id)).forEach(q => QUESTOES.push({ ...q, correta: null, comentario: '' }));
@@ -1259,11 +1264,11 @@ async function carregarQuestoesArea() {
   if (estado.modulo === 'questoes') abrir('questoes');
   try {
     while (QUESTOES.length < TETO_QUESTOES) {
-      const lote = await pegar(`/questoes?area=${encodeURIComponent(estado.areaId)}&limite=${LOTE_QUESTOES}&inicio=${inicioArea}&semente=${estado.semente}`);
+      const lote = filtrandoCaderno() ? await loteFiltrado(inicioArea, null) : await pegar(`/questoes?area=${encodeURIComponent(estado.areaId)}&limite=${LOTE_QUESTOES}&inicio=${inicioArea}&semente=${estado.semente}`);
       if (id !== cargaId) return;   // o aluno trocou de área no meio da carga
       if (!lote.questoes.length) break;
       acrescentarQuestoes(lote.questoes); inicioArea += lote.questoes.length;
-      if (inicioArea >= lote.total) break;
+      if (inicioArea >= (filtrandoCaderno() ? totalFiltro : lote.total)) break;
     }
     aplicarGabaritos();
     await completarGabaritos();
@@ -1282,7 +1287,7 @@ async function carregarMaisQuestoes() {
   try {
     const inicio = m === 'todas' ? inicioArea : QUESTOES.filter(q => q.materia === m).length;
     const alvo = m === 'todas' ? `area=${encodeURIComponent(estado.areaId)}` : `materia=${encodeURIComponent(m)}`;
-    const lote = await pegar(`/questoes?${alvo}&limite=${LOTE_QUESTOES}&inicio=${inicio}&semente=${estado.semente}`);
+    const lote = filtrandoCaderno() ? await loteFiltrado(inicio, m === 'todas' ? null : m) : await pegar(`/questoes?${alvo}&limite=${LOTE_QUESTOES}&inicio=${inicio}&semente=${estado.semente}`);
     if (id !== cargaId) return;
     acrescentarQuestoes(lote.questoes);
     if (m === 'todas') inicioArea += lote.questoes.length;
