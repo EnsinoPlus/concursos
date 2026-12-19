@@ -75,9 +75,9 @@ const MODULOS = [
   { id: 'baixadas', cor: 'emerald', nome: 'Questões Baixadas', icone: 'download', grupo: 'pratica', desc: 'Baixe questões neste aparelho e resolva mesmo sem internet. As respostas entram no seu desempenho.' },
   { id: 'redacao', cor: 'orange', nome: 'Redação e Discursiva', icone: 'pen-line', grupo: 'pratica', desc: 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.' },
   { id: 'cronograma', cor: 'indigo', nome: 'Meu Cronograma', icone: 'calendar-days', grupo: 'estrategia', desc: 'Informe a data da prova, as horas por dia e os dias da semana: o site monta sua trilha de estudos.' },
+  { id: 'concursos', cor: 'emerald', nome: 'Concursos Abertos', icone: 'megaphone', grupo: 'estrategia', desc: 'Datas, vagas, salários e cidades de prova de cada concurso, tirados do edital oficial.' },
   { id: 'edital', cor: 'blue', nome: 'Edital Verticalizado', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
-  { id: 'simulado', cor: 'rose', nome: 'Diagnóstico de Pontos Fracos', icone: 'activity', grupo: 'estrategia', desc: 'Seu aproveitamento por matéria e um atalho para treinar o que está mais fraco.' },
-  { id: 'desempenho', cor: 'amber', nome: 'Meu Desempenho', icone: 'trophy', grupo: 'estrategia', desc: 'Questões respondidas, acertos e sequência de dias estudando.' },
+  { id: 'desempenho', cor: 'amber', nome: 'Minhas Estatísticas', icone: 'trophy', grupo: 'estrategia', desc: 'Seu acerto por tópico comparado com o que cada banca cobra, evolução por semana e pontos fracos.' },
   { id: 'mapa', cor: 'orange', nome: 'Mapa de Calor', icone: 'flame', grupo: 'estrategia', desc: 'Veja quais matérias e tópicos mais caem em cada banca e treine direto o que pesa mais.' },
   { id: 'pegadinhas', cor: 'violet', nome: 'Marcador de Pegadinhas', icone: 'search-check', grupo: 'estrategia', desc: 'Cole qualquer texto de estudo e veja destacadas as palavras que as bancas usam para enganar.' },
   { id: 'recursos', cor: 'cyan', nome: 'Modelo de Recurso', icone: 'file-text', grupo: 'estrategia', desc: 'Monte o texto do recurso contra o gabarito preliminar a partir dos seus argumentos.' },
@@ -88,8 +88,8 @@ const MODULOS = [
 // ---------- MENUS (topo no computador, barra embaixo no celular) ----------
 const MENUS = [
   { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'baixadas', 'redacao'] },
-  { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['cronograma', 'edital', 'recursos'] },
-  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['desempenho', 'mapa', 'simulado', 'pegadinhas'] }
+  { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['concursos', 'cronograma', 'edital', 'recursos'] },
+  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['desempenho', 'mapa', 'pegadinhas'] }
 ];
 const MAIS_USADAS = ['questoes', 'flashcards', 'edital', 'desempenho'];
 function moduloPorId(id) { return MODULOS.find(m => m.id === id); }
@@ -253,7 +253,7 @@ setInterval(mostrarFaixaAcesso, 60000);
 // ---------- NAVEGAÇÃO ----------
 function abrir(modulo, rolarParaAreas) {
   if (estadoConteudo !== 'ok') { telaConteudo(); return; }
-  if (semAcesso() && !['inicio', 'perfil', 'planos', 'desempenho'].includes(modulo)) modulo = 'planos';
+  if (semAcesso() && !['inicio', 'perfil', 'planos', 'desempenho', 'concursos'].includes(modulo)) modulo = 'planos';
   if (modulo !== 'inicio' && modulo !== 'perfil' && modulo !== 'planos' && !area()) { modulo = 'inicio'; rolarParaAreas = true; }
   // Só volta ao topo quando troca de tela. Marcar, riscar, confirmar etc. redesenham a mesma tela e mantêm a posição.
   const trocouDeTela = estado.modulo !== modulo;
@@ -261,9 +261,10 @@ function abrir(modulo, rolarParaAreas) {
   tituloApp = null;
   const render = {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
-    cronograma: () => renderCronograma(), edital: renderEdital, simulado: renderSimulado, desempenho: renderDesempenho, pegadinhas: renderPegadinhas, recursos: renderRecursos,
+    cronograma: () => renderCronograma(), edital: renderEdital, simulado: () => renderEstatisticas(), desempenho: () => renderEstatisticas(), pegadinhas: renderPegadinhas, recursos: renderRecursos,
     baixadas: () => renderBaixadas(),
     mapa: () => renderMapa(),
+    concursos: () => renderConcursos(),
     perfil: () => renderPerfil(),
     planos: () => renderPlanos()
   }[modulo] || renderInicio;

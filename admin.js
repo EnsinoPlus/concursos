@@ -17,6 +17,7 @@ const BOTAO_PERIGO = 'px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-r
 const CAMPO = 'w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm';
 
 function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+function attr(t) { return esc(t).replace(/"/g, '&quot;'); }
 function icones() { if (window.lucide) lucide.createIcons(); }
 function data(d) { return d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true }) : '—'; }
 function nomeMateria(id) { const m = MATERIAS.find(x => x.id === id); return m ? m.nome : id; }
@@ -110,12 +111,12 @@ async function abrirSemLogin(eu) {
 }
 
 // ---------- ABAS ----------
-const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Em análise', 'search-check'], ['comentarios', 'Comentários', 'message-circle'], ['assinaturas', 'Assinaturas', 'credit-card'], ['cards', 'Flashcards', 'layers'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
+const ABAS = [['resumo', 'Resumo', 'layout-dashboard'], ['alunos', 'Alunos', 'users'], ['questoes', 'Questões', 'check-square'], ['reportes', 'Em análise', 'search-check'], ['comentarios', 'Comentários', 'message-circle'], ['assinaturas', 'Assinaturas', 'credit-card'], ['cards', 'Flashcards', 'layers'], ['concursos', 'Concursos', 'megaphone'], ['areas', 'Áreas', 'compass'], ['materias', 'Matérias e edital', 'list-checks'], ['textos', 'Textos da página', 'type'], ['admins', 'Administradores', 'shield'], ['historico', 'Histórico', 'history']];
 function mostrar(a) {
   aba = a;
   document.getElementById('abas').innerHTML = ABAS.map(([id, nome, ic]) => `<button onclick="mostrar('${id}')" class="px-3 py-2.5 border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 ${id === aba ? 'border-indigo-600 text-indigo-700 dark:text-indigo-300' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900'}"><i data-lucide="${ic}" class="w-4 h-4"></i>${nome}</button>`).join('');
   document.getElementById('conteudo').innerHTML = '<p class="text-sm text-slate-500">Carregando...</p>';
-  ({ resumo: abaResumo, alunos: abaAlunos, questoes: abaQuestoes, reportes: abaReportes, comentarios: abaComentarios, assinaturas: abaAssinaturas, cards: abaCards, areas: abaAreas, materias: abaMaterias, textos: abaTextos, admins: abaAdmins, historico: abaHistorico })[a]().then(icones).catch(e => {
+  ({ resumo: abaResumo, alunos: abaAlunos, questoes: abaQuestoes, reportes: abaReportes, comentarios: abaComentarios, assinaturas: abaAssinaturas, cards: abaCards, concursos: abaConcursos, areas: abaAreas, materias: abaMaterias, textos: abaTextos, admins: abaAdmins, historico: abaHistorico })[a]().then(icones).catch(e => {
     document.getElementById('conteudo').innerHTML = `<p class="text-sm text-rose-600">${esc(e.message)}</p>`;
   });
 }
@@ -986,4 +987,90 @@ async function salvarTexto(ev, chave) {
   else valor = { alerta: f.alerta.value.split('\n'), excecao: f.excecao.value.split('\n') };
   try { await api('/admin/conteudo/' + chave, { method: 'PUT', body: JSON.stringify({ valor }) }); aviso('Texto salvo. Já vale para os alunos.'); }
   catch (e) { aviso(e.message, true); }
+}
+
+// ---------- CONCURSOS (datas, cargos, cidades; tirados do edital oficial) ----------
+let CONCURSOS_ADM = [], concEdit = null;
+const SITUACAO_ROT = { aberto: ['Inscrições abertas', 'bg-emerald-100 text-emerald-800'], em_breve: ['Inscrições em breve', 'bg-sky-100 text-sky-800'], previsto: ['Previsto', 'bg-blue-100 text-blue-800'], encerrado: ['Inscrições encerradas', 'bg-amber-100 text-amber-800'], realizado: ['Prova realizada', 'bg-slate-200 text-slate-700'] };
+function dataBR(d) { return d ? d.slice(0, 10).split('-').reverse().join('/') : '—'; }
+async function abaConcursos() {
+  if (!AREAS_TELA.length) AREAS_TELA = await fetch(API + '/areas').then(r => r.json());
+  CONCURSOS_ADM = (await api('/admin/concursos')).concursos;
+  if (concEdit) return formConcurso();
+  const rasc = CONCURSOS_ADM.filter(c => !c.publicado), pub = CONCURSOS_ADM.filter(c => c.publicado);
+  const linha = c => { const [rot, cor] = SITUACAO_ROT[c.situacao] || ['—', '']; return `<div class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+    <div class="min-w-0 flex-1"><p class="text-sm font-bold">${esc(c.orgao)} <span class="font-normal text-slate-500">· ${esc(c.banca || 'banca?')} · ${esc(c.uf || '')}</span></p>
+    <p class="text-[11px] text-slate-500">Inscrições ${dataBR(c.inscricoes_inicio)} a ${dataBR(c.inscricoes_fim)} · Prova ${dataBR(c.prova_data)} · ${c.cargos.length} cargo(s) · ${c.origem === 'ia' ? 'lido pela IA' : c.origem === 'robo' ? 'achado pelo robô' : 'manual'}</p></div>
+    <span class="hidden sm:inline px-2 py-0.5 rounded-full text-[10px] font-bold ${cor}">${rot}</span>
+    <button onclick="editarConcurso(${c.id})" class="${BOTAO2}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Abrir</button></div>`; };
+  conteudo(`<div class="space-y-4">
+    <div class="${CARTAO} space-y-3"><p class="text-sm font-bold">Cadastrar concurso</p>
+      <p class="text-xs text-slate-500">Cole o link do edital oficial (PDF ou página) ou escolha o PDF. A IA lê e preenche os campos; você confere e publica. Nada aparece para os alunos antes de você publicar.</p>
+      <div class="flex flex-col sm:flex-row gap-2"><input id="ed-url" class="${CAMPO}" placeholder="https://... link do edital oficial">
+        <label class="${BOTAO2} cursor-pointer shrink-0"><i data-lucide="file-up" class="w-4 h-4"></i><span id="ed-arq">Escolher PDF</span><input id="ed-pdf" type="file" accept="application/pdf" class="hidden" onchange="document.getElementById('ed-arq').textContent = this.files[0] ? this.files[0].name.slice(0, 24) : 'Escolher PDF'"></label></div>
+      <div class="flex flex-wrap gap-2"><button id="ed-ler" onclick="lerEdital()" class="${BOTAO}"><i data-lucide="sparkles" class="w-4 h-4"></i>Ler edital com IA</button>
+        <button onclick="novoConcurso()" class="${BOTAO2}"><i data-lucide="plus" class="w-4 h-4"></i>Preencher à mão</button></div></div>
+    <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">A conferir (${rasc.length})</p>${rasc.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum.</p>'}</div>
+    <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">Publicados (${pub.length})</p>${pub.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum ainda.</p>'}</div>
+  </div>`);
+}
+function novoConcurso(dados) {
+  concEdit = { id: null, orgao: '', banca: '', uf: '', areas: [], previsto: false, inscricoes_inicio: null, inscricoes_fim: null, isencao_fim: null, prova_data: null, taxa: '', cidades: '', cargos: [], edital_url: '', resumo: '', publicado: false, origem: 'manual', ...(dados || {}) };
+  formConcurso();
+}
+function editarConcurso(id) { concEdit = JSON.parse(JSON.stringify(CONCURSOS_ADM.find(c => c.id === id))); formConcurso(); }
+async function lerEdital() {
+  const url = document.getElementById('ed-url').value.trim(), arq = document.getElementById('ed-pdf').files[0];
+  if (!url && !arq) { aviso('Cole o link do edital ou escolha o PDF.', true); return; }
+  const b = document.getElementById('ed-ler'); b.disabled = true; b.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Lendo o edital... (pode levar 1 a 2 minutos)'; icones();
+  try {
+    const corpo = { url };
+    if (arq) corpo.pdf_base64 = await new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = erro; r.readAsDataURL(arq); });
+    const d = await api('/admin/concursos/ler-edital', { method: 'POST', body: JSON.stringify(corpo) });
+    novoConcurso(d); aviso('Edital lido. Confira cada campo antes de publicar.');
+  } catch (e) { aviso(e.message, true); b.disabled = false; b.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i>Ler edital com IA'; icones(); }
+}
+function formConcurso() {
+  const c = concEdit, campo = (n, rot, v, tipo = 'text', dica = '') => `<label class="text-xs font-bold text-slate-500">${rot}<input name="${n}" type="${tipo}" value="${attr(v || '')}" class="${CAMPO} mt-1" ${dica ? `placeholder="${attr(dica)}"` : ''}></label>`;
+  const cargo = (g, i) => `<div class="grid grid-cols-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] gap-2 items-end">
+    <input data-cargo="${i}" data-k="nome" value="${attr(g.nome)}" placeholder="Cargo e área" class="${CAMPO} col-span-2 sm:col-span-1"><input data-cargo="${i}" data-k="escolaridade" value="${attr(g.escolaridade)}" placeholder="Escolaridade" class="${CAMPO}">
+    <input data-cargo="${i}" data-k="vagas" value="${attr(g.vagas)}" placeholder="Vagas" class="${CAMPO}"><input data-cargo="${i}" data-k="salario" value="${attr(g.salario)}" placeholder="Salário" class="${CAMPO}">
+    <button type="button" onclick="lerFormConcurso(); concEdit.cargos.splice(${i}, 1); formConcurso()" class="${BOTAO_PERIGO}" aria-label="Tirar cargo"><i data-lucide="x" class="w-4 h-4"></i></button></div>`;
+  conteudo(`<form id="fc" onsubmit="event.preventDefault()" class="${CARTAO} space-y-4">
+    <div class="flex items-center justify-between gap-2"><p class="text-sm font-bold">${c.id ? 'Editar concurso' : 'Novo concurso'}${c.origem === 'ia' ? ' <span class="ml-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px]">lido pela IA: confira tudo</span>' : ''}</p>
+      <button type="button" onclick="concEdit = null; abaConcursos().then(icones)" class="${BOTAO2}"><i data-lucide="arrow-left" class="w-4 h-4"></i>Voltar</button></div>
+    <div class="grid sm:grid-cols-3 gap-3">${campo('orgao', 'Órgão *', c.orgao, 'text', 'TRT da 2ª Região (SP)')}${campo('banca', 'Banca', c.banca, 'text', 'FCC')}${campo('uf', 'Estado', c.uf, 'text', 'SP ou Nacional')}</div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${campo('inscricoes_inicio', 'Inscrições de', c.inscricoes_inicio, 'date')}${campo('inscricoes_fim', 'Inscrições até', c.inscricoes_fim, 'date')}${campo('isencao_fim', 'Isenção até', c.isencao_fim, 'date')}${campo('prova_data', 'Data da prova', c.prova_data, 'date')}</div>
+    <div class="grid sm:grid-cols-2 gap-3">${campo('taxa', 'Taxa', c.taxa, 'text', 'R$ 75,00 a R$ 90,00')}${campo('edital_url', 'Link do edital oficial', c.edital_url, 'url', 'https://...')}</div>
+    <label class="block text-xs font-bold text-slate-500">Cidades de prova<textarea name="cidades" rows="2" class="${CAMPO} mt-1">${esc(c.cidades || '')}</textarea></label>
+    <label class="block text-xs font-bold text-slate-500">Resumo para o aluno<textarea name="resumo" rows="2" class="${CAMPO} mt-1">${esc(c.resumo || '')}</textarea></label>
+    <div><p class="text-xs font-bold text-slate-500 mb-1">Áreas de estudo (onde o concurso aparece primeiro)</p><div class="flex flex-wrap gap-2">${AREAS_TELA.map(a => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs"><input type="checkbox" name="area" value="${a.id}" ${c.areas.includes(a.id) ? 'checked' : ''}>${esc(a.nome)}</label>`).join('')}</div></div>
+    <div class="space-y-2"><p class="text-xs font-bold text-slate-500">Cargos</p>${c.cargos.map(cargo).join('')}
+      <button type="button" onclick="lerFormConcurso(); concEdit.cargos.push({ nome: '', escolaridade: '', vagas: '', salario: '' }); formConcurso()" class="${BOTAO2}"><i data-lucide="plus" class="w-4 h-4"></i>Adicionar cargo</button></div>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="previsto" ${c.previsto ? 'checked' : ''}> Concurso previsto (edital ainda não saiu)</label>
+    <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+      <button type="button" onclick="salvarConcurso(true)" class="${BOTAO}"><i data-lucide="check" class="w-4 h-4"></i>${c.publicado ? 'Salvar' : 'Conferi: publicar'}</button>
+      <button type="button" onclick="salvarConcurso(false)" class="${BOTAO2}"><i data-lucide="save" class="w-4 h-4"></i>${c.publicado ? 'Tirar do site e guardar' : 'Guardar para conferir depois'}</button>
+      ${c.id ? `<button type="button" onclick="apagarConcurso()" class="${BOTAO_PERIGO} ml-auto"><i data-lucide="trash-2" class="w-4 h-4"></i>Apagar</button>` : ''}</div>
+  </form>`);
+}
+function lerFormConcurso() {
+  const f = document.getElementById('fc'); if (!f) return;
+  ['orgao', 'banca', 'uf', 'inscricoes_inicio', 'inscricoes_fim', 'isencao_fim', 'prova_data', 'taxa', 'edital_url', 'cidades', 'resumo'].forEach(k => { concEdit[k] = f[k].value.trim() || (k.includes('_') && k !== 'edital_url' ? null : ''); });
+  concEdit.previsto = f.previsto.checked;
+  concEdit.areas = [...f.querySelectorAll('input[name=area]:checked')].map(x => x.value);
+  f.querySelectorAll('[data-cargo]').forEach(x => { concEdit.cargos[+x.dataset.cargo][x.dataset.k] = x.value.trim(); });
+}
+async function salvarConcurso(publicar) {
+  lerFormConcurso();
+  if (!concEdit.orgao) { aviso('Informe o órgão.', true); return; }
+  const corpo = { ...concEdit, publicado: publicar }; delete corpo.id; delete corpo.situacao; delete corpo.criado_em; delete corpo.atualizado_em;
+  try {
+    await api('/admin/concursos' + (concEdit.id ? '/' + concEdit.id : ''), { method: concEdit.id ? 'PUT' : 'POST', body: JSON.stringify(corpo) });
+    aviso(publicar ? 'Publicado. Já aparece para os alunos.' : 'Guardado em "A conferir".'); concEdit = null; await abaConcursos(); icones();
+  } catch (e) { aviso(e.message, true); }
+}
+async function apagarConcurso() {
+  if (!confirm('Apagar este concurso? Não dá para desfazer.')) return;
+  try { await api('/admin/concursos/' + concEdit.id, { method: 'DELETE' }); concEdit = null; aviso('Apagado.'); await abaConcursos(); icones(); } catch (e) { aviso(e.message, true); }
 }

@@ -71,7 +71,8 @@ function tabelaMapa(chip) {
   const naMateria = mapa.materia !== 'todas';
   const cel = celulasDoMapa(), todasBancas = bancasDoMapa();
   if (!cel.length) return `<p class="text-sm text-slate-600 dark:text-slate-400">Ainda não há questões com banca informada ${naMateria ? 'nesta matéria' : 'na sua área'}${mapa.desde ? ' neste período' : ''}.</p>`;
-  const bancas = (mapa.bancas || todasBancas.slice(0, 3)).filter(b => todasBancas.includes(b));
+  let bancas = (mapa.bancas || todasBancas.slice(0, 3)).filter(b => todasBancas.includes(b));
+  if (!bancas.length) bancas = todasBancas.slice(0, 3);
   const totB = {}, n = {}, totL = {};
   cel.forEach(c => {
     totB[c.b] = (totB[c.b] || 0) + c.n;

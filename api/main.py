@@ -273,6 +273,22 @@ def mapa_de_calor(request: Request, area: str, desde: int | None = None):
     return {"celulas": linhas}
 
 
+# ---------- ESTATÍSTICAS DO ALUNO: tópico e banca das questões que ele respondeu ----------
+class IdsQuestoes(BaseModel):
+    ids: list[str] = []
+
+
+@app.post("/api/questoes/info")
+def info_das_questoes(request: Request, corpo: IdsQuestoes):
+    """Para cada questão: matéria, tópico e banca (sem gabarito). Usado nas estatísticas."""
+    exigir_acesso(request)
+    ids = list(dict.fromkeys(corpo.ids))[:6000]
+    if not ids:
+        return {"questoes": {}}
+    linhas = consulta(f"select q.id, q.materia as m, q.topico as t, {SQL_BANCA} as b from questoes q where q.id = any(%s)", (ids,))
+    return {"questoes": {x["id"]: {"m": x["m"], "t": x["t"], "b": x["b"]} for x in linhas}}
+
+
 class Busca(BaseModel):
     area: str
     materias: list[str] = []
@@ -582,6 +598,16 @@ try:
     _preparar_mcp()
 except Exception as _e:
     print("Aviso: tabelas do MCP não preparadas agora:", _e)
+
+
+# Concursos: datas, cargos e cidades de cada concurso, tirados do edital oficial (concursos.py).
+from concursos import rota as _rota_concursos, preparar_tabelas as _preparar_concursos  # noqa: E402
+
+app.include_router(_rota_concursos)
+try:
+    _preparar_concursos()
+except Exception as _e:
+    print("Aviso: tabela de concursos não preparada agora:", _e)
 
 
 # Busca nas questões (busca.py).
