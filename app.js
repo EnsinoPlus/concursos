@@ -442,6 +442,7 @@ function renderInicio() {
       ${typeof fraseDoDia === 'function' ? `<p class="relative mt-5 pt-4 border-t border-white/20 text-sm italic text-indigo-100">“${esc(fraseDoDia())}”</p>` : ''}
     </div>
     ${baixarENovidade()}
+    ${typeof blocoMeusConcursos === 'function' ? blocoMeusConcursos() : ''}
     </div>
     <div class="space-y-4 min-w-0">
     ${typeof blocoEstudoDeHoje === 'function' ? blocoEstudoDeHoje() : `<div class="rounded-2xl p-5 bg-yellow-400 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-yellow-500/20">
@@ -1245,6 +1246,7 @@ async function carregarDaAPI() {
   abrir(estado.modulo);
   if (estadoConteudo === 'ok') carregarQuestoesArea();   // só as questões da área do aluno, não o banco todo
   if (estadoConteudo === 'ok') carregarMinhasAnalises();
+  if (estadoConteudo === 'ok' && typeof iniciarAcompanhar === 'function') iniciarAcompanhar();
 }
 
 // ---------- CARGA DAS QUESTÕES (limite estável) ----------

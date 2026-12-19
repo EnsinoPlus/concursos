@@ -649,6 +649,16 @@ except Exception as _e:
     print("Aviso: tabelas de lembretes não preparadas agora:", _e)
 _lembretes.iniciar()
 
+# Acompanhar concurso: avisos de prazos e mudanças por e-mail (acompanhar.py). Começa desligado.
+import acompanhar as _acompanhar  # noqa: E402
+
+app.include_router(_acompanhar.rota)
+try:
+    _acompanhar.preparar_tabelas()
+    _acompanhar.iniciar()
+except Exception as _e:
+    print("Aviso: avisos de concursos não preparados agora:", _e)
+
 
 # ---------- Site (página dos alunos e administração) servido pela própria API ----------
 if SITE_DIR and os.path.isdir(SITE_DIR):

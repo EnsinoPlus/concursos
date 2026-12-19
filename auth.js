@@ -358,7 +358,7 @@ function definirSessao(sessao) {
   usuario = sessao ? sessao.usuario : null;
   try { if (tokenAtual) localStorage.setItem(CHAVE_SESSAO, tokenAtual); else localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
   if (!usuario) {
-    perfil = null; if (typeof lembreteInfo !== 'undefined') lembreteInfo = null; aluno = null; alunoRegistrado = false; conteudoIniciado = false; estadoConteudo = 'carregando';
+    perfil = null; if (typeof lembreteInfo !== 'undefined') lembreteInfo = null; if (typeof acomp !== 'undefined') acomp.ids = null; aluno = null; alunoRegistrado = false; conteudoIniciado = false; estadoConteudo = 'carregando';
     definirAcesso(null);
     if (typeof zerarAssinatura === 'function') zerarAssinatura();
     if (typeof pararSincronizacao === 'function') pararSincronizacao();

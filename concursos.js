@@ -28,7 +28,7 @@ function diasAte(d) { return d ? Math.round((new Date(d.slice(0, 10) + 'T12:00:0
 function totalVagas(c) { let t = 0, ok = false; (c.cargos || []).forEach(g => { const n = parseInt(String(g.vagas).replace(/\D.*$/, ''), 10); if (n) { t += n; ok = true; } }); return ok ? t : null; }
 function etiquetaConc(c) { const [t, cor] = SITUACAO_CONC[c.situacao] || ['', '']; return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${cor}">${t}</span>`; }
 
-function abrirConcurso(id) { conc.aberto = id; conc.todosCargos = false; renderConcursos(); scrollTo({ top: 0, behavior: 'smooth' }); }
+function abrirConcurso(id) { if (typeof acomp !== 'undefined') acomp.falha = ''; conc.aberto = id; conc.todosCargos = false; renderConcursos(); scrollTo({ top: 0, behavior: 'smooth' }); }
 function filtrarConcursos(campo, v) { conc[campo] = v; renderConcursos(); }
 
 function listaFiltradaConc() {
@@ -128,6 +128,7 @@ function paginaConcurso(c) {
     <button onclick="abrirConcurso(null)" class="${BOTAO2}"><i data-lucide="arrow-left" class="w-4 h-4"></i> Todos os concursos</button>
     <div class="flex flex-wrap gap-1.5">${etiquetaConc(c)}</div>
     ${quadroMudancas(c)}
+    ${typeof botaoAcompanhar === 'function' ? botaoAcompanhar(c) : ''}
     ${c.resumo ? `<p class="text-sm text-slate-700 dark:text-slate-300">${esc(c.resumo)}</p>` : ''}
     ${datas ? `<div>${titulo('Datas')}${datas}${falta !== null && falta >= 0 ? `<p class="mt-2 rounded-xl bg-indigo-600 dark:bg-yellow-400 text-white dark:text-indigo-950 text-center text-sm font-bold py-2">${falta === 0 ? 'A prova é hoje' : `Faltam ${falta} dia${falta === 1 ? '' : 's'} para a prova`}</p>` : ''}</div>` : ''}
     ${cargos ? `<div>${titulo('Cargos, vagas e salário inicial')}${cargos}</div>` : ''}

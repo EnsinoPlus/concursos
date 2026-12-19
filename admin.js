@@ -997,6 +997,7 @@ async function abaConcursos() {
   if (!AREAS_TELA.length) AREAS_TELA = await fetch(API + '/areas').then(r => r.json());
   CONCURSOS_ADM = (await api('/admin/concursos')).concursos;
   let robo = null; try { robo = await api('/admin/robo-concursos'); } catch (e) {}
+  AVISOS_ADM = await api('/admin/avisos-concurso').catch(() => null);
   RETIF_ADM = await api('/admin/retificacoes').catch(() => ({ conferir: [], recentes: [], na_fila: 0 }));
   if (concEdit) return formConcurso();
   const rasc = CONCURSOS_ADM.filter(c => !c.publicado), pub = CONCURSOS_ADM.filter(c => c.publicado);
@@ -1014,6 +1015,7 @@ async function abaConcursos() {
         <button onclick="novoConcurso()" class="${BOTAO2}"><i data-lucide="plus" class="w-4 h-4"></i>Preencher à mão</button></div></div>
     ${cartaoRetificacoes()}
     ${robo ? cartaoRobo(robo) : ''}
+    ${cartaoAvisosConc()}
     <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">A conferir (${rasc.length})</p>${rasc.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum.</p>'}</div>
     <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">Publicados (${pub.length})</p>${pub.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum ainda.</p>'}</div>
   </div>`);
@@ -1099,6 +1101,38 @@ function cartaoRobo(r) {
       <label class="text-xs font-bold text-slate-500">Leituras por dia<input type="number" min="1" max="30" value="${c.limite}" onchange="salvarRobo({ ...${attr(JSON.stringify(c))}, limite: +this.value })" class="${CAMPO} mt-1 !w-24"></label>
     </div></div>`;
 }
+// ---------- AVISOS POR E-MAIL para quem acompanha um concurso ----------
+let AVISOS_ADM = null;
+function cartaoAvisosConc() {
+  const c = AVISOS_ADM; if (!c) return '';
+  const num = (r, v) => `<div><span class="text-slate-500 block">${r}</span><strong class="text-lg">${v}</strong></div>`;
+  return `<div class="${CARTAO} space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-bold inline-flex items-center gap-1.5"><i data-lucide="bell" class="w-4 h-4"></i>Avisos por e-mail (Acompanhar concurso)</p>
+      <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${c.ativo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">${c.ativo ? 'Ligado' : 'Desligado'}</span></div>
+    <p class="text-xs text-slate-500">No máximo um e-mail por aluno por dia: inscrição abrindo ou acabando, prova chegando, edital que mudou e concurso suspenso ou cancelado. Cada aviso sai uma vez só. Se passar do teto do dia, o envio para e você recebe um e-mail.</p>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">${num('Alunos acompanhando', c.alunos)}${num('Enviados hoje', c.enviados)}${num('Ainda receberiam hoje', c.faltam)}${num('Falhas hoje', c.falhas)}</div>
+    ${c.parou_no_teto ? '<p class="text-xs font-bold text-rose-600">O envio parou no teto de hoje. Confira os números antes de aumentar.</p>' : ''}
+    ${c.incertos ? `<p class="text-xs text-amber-700 dark:text-amber-300">${c.incertos} e-mail(s) sem confirmação do Brevo. Não foram repetidos, para ninguém receber em dobro.</p>` : ''}
+    ${c.pode_enviar ? '' : '<p class="text-xs text-amber-700 dark:text-amber-300">Este servidor não envia e-mails (falta a chave do Brevo ou o endereço do site).</p>'}
+    <div class="flex flex-wrap items-end gap-2">
+      <button onclick="salvarAvisosConc({ ativo: ${!c.ativo} })" class="${c.ativo ? BOTAO2 : BOTAO}"><i data-lucide="${c.ativo ? 'bell-off' : 'bell-ring'}" class="w-4 h-4"></i>${c.ativo ? 'Desligar' : 'Ligar'}</button>
+      <button onclick="testarAvisosConc(this)" class="${BOTAO2}" ${c.pode_enviar ? '' : 'disabled'}><i data-lucide="send" class="w-4 h-4"></i>Enviar os exemplos para mim</button>
+      <label class="text-xs font-bold text-slate-500">Hora<input type="number" min="6" max="20" value="${c.hora}" onchange="salvarAvisosConc({ hora: +this.value })" class="${CAMPO} mt-1 !w-20"></label>
+      <label class="text-xs font-bold text-slate-500">Teto por dia<input type="number" min="1" max="1000" value="${c.teto}" onchange="salvarAvisosConc({ teto: +this.value })" class="${CAMPO} mt-1 !w-24"></label>
+    </div></div>`;
+}
+async function salvarAvisosConc(muda) {
+  const c = AVISOS_ADM;
+  if (muda.ativo && !confirm(`Ligar os avisos? A partir das ${c.hora}h, quem acompanha um concurso recebe e-mail. Hoje receberiam: ${c.faltam} aluno(s).`)) return;
+  try { await api('/admin/avisos-concurso', { method: 'PUT', body: JSON.stringify({ ativo: c.ativo, hora: c.hora, teto: c.teto, ...muda }) }); aviso('Avisos atualizados.'); } catch (e) { aviso(e.message, true); }
+  await abaConcursos(); icones();
+}
+async function testarAvisosConc(botao) {
+  botao.disabled = true;
+  try { const r = await api('/admin/avisos-concurso/teste', { method: 'POST' }); aviso(`${r.quantos} exemplos enviados para ${r.para}.`); } catch (e) { aviso(e.message, true); }
+  botao.disabled = false;
+}
+
 // ---------- RETIFICAÇÕES (mudanças nos editais dos concursos publicados) ----------
 let RETIF_ADM = { conferir: [], recentes: [], na_fila: 0 };
 const DATAS_RETIF = [['inscricoes_inicio', 'Início das inscrições'], ['inscricoes_fim', 'Fim das inscrições'], ['isencao_fim', 'Isenção até'], ['prova_data', 'Prova objetiva']];
