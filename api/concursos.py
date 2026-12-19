@@ -268,7 +268,7 @@ def _texto_do_edital(e: Edital) -> str:
     return "\n".join(p.partes)
 
 
-def _recortar(texto: str, limite: int = 90000) -> str:
+def _recortar(texto: str, limite: int = 60000) -> str:
     texto = re.sub(r"[ \t]+", " ", texto)
     texto = re.sub(r"\n\s*\n+", "\n", texto)
     if len(texto) <= limite:
@@ -297,7 +297,14 @@ TEXTO DO EDITAL:
 """
 
 
-def _perguntar_ia(texto: str, areas: list[dict]) -> dict:
+class CotaDaIA(Exception):
+    """A IA (9router) avisou limite de uso. O robô para na hora, para não tirar a IA das outras ferramentas."""
+
+
+_SINAL_COTA = re.compile(r"\b(429|403)\b|rate.?limit|quota|limit exceeded|too many requests|reset after|usage limit", re.I)
+
+
+def _perguntar_ia(texto: str, areas: list[dict], robo: bool = False) -> dict:
     url = os.environ.get("ROUTER9_URL", "https://ensinoplus-9router.n697dr.easypanel.host/v1").rstrip("/")
     chave = os.environ.get("ROUTER9_API_KEY", "")
     if not chave:
@@ -305,6 +312,8 @@ def _perguntar_ia(texto: str, areas: list[dict]) -> dict:
     lista = ", ".join(f"{a['id']} ({a['nome']})" for a in areas)
     # Lista de modelos em ordem: se um estiver fora do ar no 9router, tenta o próximo.
     modelos = [m.strip() for m in os.environ.get("ROUTER9_MODELO", "cx/gpt-6.2-sol,cx/gpt-6.1-sol,combo1").split(",") if m.strip()]
+    if robo:   # o robô usa só o primeiro modelo: não passa para outros que outras ferramentas usam
+        modelos = modelos[:1]
     falhas, conteudo = [], None
     for modelo in modelos:
         corpo = {"model": modelo, "messages": [{"role": "user", "content": _PEDIDO % lista + texto}]}
@@ -316,7 +325,14 @@ def _perguntar_ia(texto: str, areas: list[dict]) -> dict:
             conteudo = resposta["choices"][0]["message"]["content"] or ""
             break
         except Exception as e:
-            falhas.append(f"{modelo}: {e}")
+            detalhe = str(e)
+            try:
+                detalhe += " " + e.read().decode("utf-8", "ignore")[:300]   # corpo do erro HTTP do 9router
+            except Exception:
+                pass
+            falhas.append(f"{modelo}: {detalhe}")
+            if robo and _SINAL_COTA.search(detalhe):
+                raise CotaDaIA(detalhe[:200])
     if conteudo is None:
         print("Ler edital: nenhum modelo respondeu:", falhas)
         raise HTTPException(502, "A IA não respondeu agora. Tente de novo em alguns minutos.")
@@ -336,13 +352,13 @@ def ler_edital(e: Edital, request: Request):
     return extrair_do_edital(e)
 
 
-def extrair_do_edital(e: Edital) -> dict:
+def extrair_do_edital(e: Edital, robo: bool = False) -> dict:
     """Usado pelo botão do painel e pelo robô (robo_concursos.py)."""
     texto = _recortar(_texto_do_edital(e))
     if len(texto.strip()) < 300:
         raise HTTPException(400, "Não achei texto no edital (pode ser um PDF escaneado, só com imagem).")
     areas = consulta("select id, nome from areas order by nome")
-    d = _perguntar_ia(texto, areas)
+    d = _perguntar_ia(texto, areas, robo=robo)
     ids = {a["id"] for a in areas}
     limpo = lambda v: "" if v is None else str(v).strip()
     datas = {k: (limpo(d.get(k))[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", limpo(d.get(k))) else None)
