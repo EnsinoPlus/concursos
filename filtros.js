@@ -89,6 +89,7 @@ function barraFiltros() {
     <div class="flex gap-2">
       <button onclick="abrirPainelFiltros()" class="toque flex-1 h-11 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-md shadow-yellow-500/20"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i>Filtros${n ? ` <span class="min-w-5 h-5 px-1 rounded-full bg-indigo-950 text-yellow-300 text-[11px] inline-flex items-center justify-center">${n}</span>` : ''}</button>
       <button onclick="abrirFiltrosSalvos()" class="toque h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="bookmark" class="w-4 h-4"></i>Salvos${salvos ? ` (${salvos})` : ''}</button>
+      <button onclick="abrir('mapa')" title="Mapa de calor: o que mais cai" aria-label="Mapa de calor" class="toque h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="flame" class="w-4 h-4 text-orange-500"></i><span class="hidden sm:inline">Mapa</span></button>
     </div>
     ${chips.length ? `<div class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">${chips.join('')}${chips.length > 1 ? `<button onclick="limparFiltrosCaderno(true)" class="toque shrink-0 text-[11px] font-bold text-slate-500 underline px-1">Limpar</button>` : ''}</div>` : ''}
   </div>`;

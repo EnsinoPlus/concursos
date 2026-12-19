@@ -2,7 +2,7 @@
 //   npx tailwindcss@3.4.17 -c tailwind.config.js -i entrada.css -o estilo.css --minify
 module.exports = {
   darkMode: 'class',
-  content: ['./index.html', './admin.html', './app.js', './trilha.js', './auth.js', './perfil.js', './planos.js', './sync.js', './busca.js', './filtros.js', './offline.js', './admin.js'],
+  content: ['./index.html', './admin.html', './app.js', './trilha.js', './auth.js', './perfil.js', './planos.js', './sync.js', './busca.js', './filtros.js', './mapa.js', './offline.js', './admin.js'],
   theme: { extend: {
     fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'], mono: ['"JetBrains Mono"', 'monospace'] },
     // Visual 2026-12, opção A: azul-royal (#1d3fd6) com amarelo. "indigo" vira o azul-royal em todo o site;

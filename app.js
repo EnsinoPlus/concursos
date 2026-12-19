@@ -78,6 +78,7 @@ const MODULOS = [
   { id: 'edital', cor: 'blue', nome: 'Edital Verticalizado', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
   { id: 'simulado', cor: 'rose', nome: 'Diagnóstico de Pontos Fracos', icone: 'activity', grupo: 'estrategia', desc: 'Seu aproveitamento por matéria e um atalho para treinar o que está mais fraco.' },
   { id: 'desempenho', cor: 'amber', nome: 'Meu Desempenho', icone: 'trophy', grupo: 'estrategia', desc: 'Questões respondidas, acertos e sequência de dias estudando.' },
+  { id: 'mapa', cor: 'orange', nome: 'Mapa de Calor', icone: 'flame', grupo: 'estrategia', desc: 'Veja quais matérias e tópicos mais caem em cada banca e treine direto o que pesa mais.' },
   { id: 'pegadinhas', cor: 'violet', nome: 'Marcador de Pegadinhas', icone: 'search-check', grupo: 'estrategia', desc: 'Cole qualquer texto de estudo e veja destacadas as palavras que as bancas usam para enganar.' },
   { id: 'recursos', cor: 'cyan', nome: 'Modelo de Recurso', icone: 'file-text', grupo: 'estrategia', desc: 'Monte o texto do recurso contra o gabarito preliminar a partir dos seus argumentos.' },
   { id: 'tutor', cor: 'slate', nome: 'Tutor com IA', icone: 'message-circle', grupo: 'breve', desc: 'Conversa com perguntas e correções em tempo real.' },
@@ -88,7 +89,7 @@ const MODULOS = [
 const MENUS = [
   { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'baixadas', 'redacao'] },
   { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['cronograma', 'edital', 'recursos'] },
-  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['desempenho', 'simulado', 'pegadinhas'] }
+  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['desempenho', 'mapa', 'simulado', 'pegadinhas'] }
 ];
 const MAIS_USADAS = ['questoes', 'flashcards', 'edital', 'desempenho'];
 function moduloPorId(id) { return MODULOS.find(m => m.id === id); }
@@ -262,6 +263,7 @@ function abrir(modulo, rolarParaAreas) {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
     cronograma: () => renderCronograma(), edital: renderEdital, simulado: renderSimulado, desempenho: renderDesempenho, pegadinhas: renderPegadinhas, recursos: renderRecursos,
     baixadas: () => renderBaixadas(),
+    mapa: () => renderMapa(),
     perfil: () => renderPerfil(),
     planos: () => renderPlanos()
   }[modulo] || renderInicio;

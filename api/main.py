@@ -260,6 +260,19 @@ def opcoes_de_filtro(request: Request, area: str):
     }
 
 
+# ---------- MAPA DE CALOR: quantas questões de cada matéria/tópico cada banca tem ----------
+@app.get("/api/questoes/mapa")
+def mapa_de_calor(request: Request, area: str, desde: int | None = None):
+    """Contagem por matéria, tópico e banca (só questões com banca). A tela calcula as porcentagens."""
+    exigir_acesso(request)
+    filtro_ano = f" and {SQL_ANO}::int >= %s" if desde else ""
+    p = (area, area) + ((desde,) if desde else ())
+    linhas = consulta(f"""select q.materia as m, q.topico as t, b, count(*)::int as n
+        from (select q.*, {SQL_BANCA} as b from questoes q) q join materias m on m.id = q.materia
+        where {SQL_AREA}{filtro_ano} and b is not null group by 1, 2, 3""", p)
+    return {"celulas": linhas}
+
+
 class Busca(BaseModel):
     area: str
     materias: list[str] = []
