@@ -90,7 +90,14 @@ def listar_concursos():
     linhas = consulta("""select id, orgao, banca, uf, areas, previsto, inscricoes_inicio, inscricoes_fim, isencao_fim,
         prova_data, taxa, cidades, cargos, edital_url, resumo, origem, atualizado_em
         from concursos where publicado order by coalesce(prova_data, inscricoes_fim, '2999-01-01'), orgao""")
-    return {"concursos": [_saida(c) for c in linhas]}
+    from retificacoes import por_concurso  # import tardio: retificacoes.py importa este módulo
+    mudancas, saida = por_concurso([c["id"] for c in linhas]), []
+    for c in linhas:
+        d, m = _saida(c), mudancas[c["id"]]
+        if m["parada"] and d["situacao"] != "realizado":
+            d["situacao"] = m["parada"]
+        saida.append({**d, "retificacoes": m["lista"]})
+    return {"concursos": saida}
 
 
 # ---------- Rotas da equipe ----------

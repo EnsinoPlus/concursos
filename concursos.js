@@ -10,7 +10,9 @@ const SITUACAO_CONC = {
   em_breve: ['Inscrições em breve', 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'],
   previsto: ['Previsto', 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200'],
   encerrado: ['Inscrições encerradas', 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'],
-  realizado: ['Prova realizada', 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300']
+  realizado: ['Prova realizada', 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'],
+  suspenso: ['Concurso suspenso', 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200'],
+  cancelado: ['Concurso cancelado', 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200']
 };
 const FILTROS_CONC = [['abertos', 'Inscrições abertas'], ['previstos', 'Previstos e em breve'], ['encerrados', 'Encerrados'], ['todos', 'Todos']];
 
@@ -33,7 +35,7 @@ function listaFiltradaConc() {
   let l = conc.lista || [];
   if (!conc.todasAreas && estado.areaId) l = l.filter(c => !c.areas.length || c.areas.includes(estado.areaId));
   if (conc.uf) l = l.filter(c => (c.uf || '').toUpperCase() === conc.uf);
-  const grupo = { abertos: ['aberto'], previstos: ['previsto', 'em_breve'], encerrados: ['encerrado', 'realizado'] }[conc.filtro];
+  const grupo = { abertos: ['aberto', 'suspenso'], previstos: ['previsto', 'em_breve'], encerrados: ['encerrado', 'realizado', 'cancelado'] }[conc.filtro];
   if (grupo) l = l.filter(c => grupo.includes(c.situacao));
   // Os da área do aluno primeiro; depois, quem fecha inscrição ou faz prova antes.
   const daArea = c => (estado.areaId && c.areas.includes(estado.areaId)) ? 0 : 1;
@@ -68,12 +70,38 @@ function renderConcursos() {
   icones();
 }
 
+// Retificações: o que mudou no edital depois de publicado (api/retificacoes.py). A mais nova vem primeiro.
+function seloMudanca(c) {
+  const r = (c.retificacoes || [])[0];
+  if (!r || diasAte(r.data) < -30) return '';
+  return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200">Edital mudou em ${dataConc(r.data)}</span>`;
+}
+function itensMudanca(r) {
+  const val = (m, v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? dataConc(v) : esc(v || '');
+  const data = m => ['inscricoes_inicio', 'inscricoes_fim', 'isencao_fim', 'prova_data'].includes(m.campo);
+  return (r.mudancas || []).map(m => data(m)
+    ? `<div class="flex justify-between gap-4 py-1.5 text-sm"><span class="shrink-0">${esc(m.rotulo)}</span><span class="text-right">${m.de ? `<s class="opacity-70">${val(m, m.de)}</s> <span aria-label="mudou para">→</span> ` : ''}<strong>${m.para ? val(m, m.para) : 'sem data definida'}</strong></span></div>`
+    : `<p class="py-1.5 text-sm break-words"><strong>${esc(m.rotulo)}:</strong> ${esc(m.para || '')}</p>`).join('');
+}
+function quadroMudancas(c) {
+  const l = c.retificacoes || []; if (!l.length) return '';
+  const r = l[0], parou = ['suspenso', 'cancelado'].includes(c.situacao);
+  const link = x => x.url ? `<a href="${attr(x.url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-xs font-bold underline">Ver documento oficial<i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>` : '';
+  const texto = r.conferindo ? '<p class="text-sm">Saiu um documento de mudança neste edital e ainda estamos conferindo. As informações abaixo podem estar desatualizadas: veja o documento oficial.</p>'
+    : (itensMudanca(r) || (r.resumo ? `<p class="text-sm">${esc(r.resumo)}</p>` : ''));
+  return `<div role="status" class="rounded-xl p-4 space-y-2 ${parou ? 'bg-rose-50 text-rose-900 dark:bg-rose-950/40 dark:text-rose-200' : 'bg-orange-50 text-orange-900 dark:bg-orange-950/40 dark:text-orange-200'}">
+    <p class="text-sm font-bold flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>${parou ? SITUACAO_CONC[c.situacao][0] : `O edital mudou em ${dataConc(r.data)}`}</p>
+    <div>${texto}</div>${link(r)}
+    ${l.length > 1 ? `<details class="text-xs"><summary class="cursor-pointer font-bold">Mudanças anteriores (${l.length - 1})</summary><div class="mt-2 space-y-3">${l.slice(1).map(x => `<div><p class="font-bold">${dataConc(x.data)} · ${esc(x.titulo || 'Retificação')}</p>${x.conferindo ? '<p>Em conferência.</p>' : itensMudanca(x) || `<p>${esc(x.resumo || '')}</p>`}${link(x)}</div>`).join('')}</div></details>` : ''}</div>`;
+}
+
 function cartaoConcurso(c) {
   const vagas = totalVagas(c), cargos = (c.cargos || []).map(g => g.nome).slice(0, 2).join(', ');
   const fim = c.situacao === 'aberto' && c.inscricoes_fim ? diasAte(c.inscricoes_fim) : null;
   const marcas = [
     c.situacao === 'aberto' && c.inscricoes_fim ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${fim <= 5 ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'}">Inscrições até ${dataConc(c.inscricoes_fim)}${fim <= 5 ? ` (${fim === 0 ? 'hoje' : fim === 1 ? 'amanhã' : 'faltam ' + fim + ' dias'})` : ''}</span>` : etiquetaConc(c),
-    c.prova_data && c.situacao !== 'realizado' ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">Prova ${dataConc(c.prova_data)}</span>` : ''
+    seloMudanca(c),
+    c.prova_data && !['realizado', 'suspenso', 'cancelado'].includes(c.situacao) ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">Prova ${dataConc(c.prova_data)}</span>` : ''
   ].join('');
   return `<button onclick="abrirConcurso(${c.id})" class="toque w-full text-left p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-yellow-300">
     <span class="flex items-start justify-between gap-3"><span class="min-w-0"><strong class="block text-sm text-slate-900 dark:text-white">${esc(c.orgao)}</strong>
@@ -85,7 +113,7 @@ function cartaoConcurso(c) {
 function paginaConcurso(c) {
   const linha = (rot, val) => val ? `<div class="flex justify-between gap-4 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 text-sm"><span class="text-slate-500">${rot}</span><span class="font-semibold text-right">${val}</span></div>` : '';
   const insc = c.inscricoes_inicio && c.inscricoes_fim ? `${dataConc(c.inscricoes_inicio)} a ${dataConc(c.inscricoes_fim)}` : c.inscricoes_fim ? 'até ' + dataConc(c.inscricoes_fim) : '';
-  const falta = c.prova_data ? diasAte(c.prova_data) : null;
+  const falta = c.prova_data && !['suspenso', 'cancelado'].includes(c.situacao) ? diasAte(c.prova_data) : null;
   const titulo = (t) => `<p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">${t}</p>`;
   const datas = [linha('Inscrições', insc), linha('Pedido de isenção da taxa até', dataConc(c.isencao_fim)), linha('Taxa', esc(c.taxa)), linha('Prova objetiva', dataConc(c.prova_data))].join('');
   const listaCargos = c.cargos || [], mostrar = conc.todosCargos ? listaCargos : listaCargos.slice(0, 6);
@@ -99,6 +127,7 @@ function paginaConcurso(c) {
     ${cabecalhoModulo('Concurso', esc(c.orgao), [c.banca ? 'Banca ' + esc(c.banca) : '', esc(c.uf || '')].filter(Boolean).join(' · '))}
     <button onclick="abrirConcurso(null)" class="${BOTAO2}"><i data-lucide="arrow-left" class="w-4 h-4"></i> Todos os concursos</button>
     <div class="flex flex-wrap gap-1.5">${etiquetaConc(c)}</div>
+    ${quadroMudancas(c)}
     ${c.resumo ? `<p class="text-sm text-slate-700 dark:text-slate-300">${esc(c.resumo)}</p>` : ''}
     ${datas ? `<div>${titulo('Datas')}${datas}${falta !== null && falta >= 0 ? `<p class="mt-2 rounded-xl bg-indigo-600 dark:bg-yellow-400 text-white dark:text-indigo-950 text-center text-sm font-bold py-2">${falta === 0 ? 'A prova é hoje' : `Faltam ${falta} dia${falta === 1 ? '' : 's'} para a prova`}</p>` : ''}</div>` : ''}
     ${cargos ? `<div>${titulo('Cargos, vagas e salário inicial')}${cargos}</div>` : ''}

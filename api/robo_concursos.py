@@ -27,6 +27,7 @@ from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+import retificacoes
 from main import consulta, pool
 
 rota = APIRouter()
@@ -89,7 +90,9 @@ def _links(html: str, base: str) -> list[tuple[str, str]]:
     saida = []
     for m in re.finditer(r'<a\s[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html, re.S | re.I):
         texto = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", m.group(2)))).strip()
-        saida.append((urljoin(base, unescape(m.group(1))), texto))
+        href = unescape(m.group(1))
+        janela = re.match(r"javascript:.*?'(https?://[^']+)'", href, re.I)   # Fundatec abre alguns PDFs por javascript
+        saida.append((janela.group(1) if janela else urljoin(base, href), texto))
     return saida
 
 
@@ -140,7 +143,7 @@ def fonte_fcc() -> list[dict]:
         titulo = re.search(r"<title>(.*?)</title>", h, re.S | re.I)
         titulo = re.sub(r"\s+", " ", unescape(titulo.group(1))).strip() if titulo else cod
         pdfs = [(u.split("file=")[-1], t) for u, t in _links(h, pagina) if ".pdf" in u.lower()]
-        itens.append({"chave": cod, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs)})
+        itens.append({"chave": cod, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs), "docs": pdfs})
         time.sleep(0.5)
     return itens
 
@@ -163,7 +166,7 @@ def fonte_fgv() -> list[dict]:
         titulo = re.search(r"<h1[^>]*>(.*?)</h1>", h, re.S | re.I)
         titulo = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", titulo.group(1)))).strip() if titulo else slug
         pdfs = [(u, t) for u, t in _links(h, pagina) if u.lower().endswith(".pdf")]
-        itens.append({"chave": slug, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs)})
+        itens.append({"chave": slug, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs), "docs": pdfs})
         time.sleep(0.5)
     return itens
 
@@ -200,7 +203,7 @@ def fonte_cebraspe() -> list[dict]:
                        else f"https://cdn.cebraspe.org.br/concursos/{ident}/arquivos/{nome}")
                 pdfs.append((url, a.get("descricaoArquivo") or ""))
             itens.append({"chave": ident, "titulo": ev.get("eventoNomeAbreviado") or ident,
-                          "pagina": f"https://www.cebraspe.org.br/concursos/{ident}", "edital": _escolher_edital(pdfs),
+                          "pagina": f"https://www.cebraspe.org.br/concursos/{ident}", "edital": _escolher_edital(pdfs), "docs": pdfs,
                           "aberto": fase.get("faseEvento") in ("Novos", "Inscrições Abertas")})
             time.sleep(0.5)
     return itens
@@ -239,7 +242,7 @@ def fonte_cesgranrio() -> list[dict]:
         if not _recente(h) and not pdfs:
             itens.append({"chave": chave, "titulo": titulo, "pagina": pagina, "edital": None, "antigo": True})
             continue
-        itens.append({"chave": chave, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs)})
+        itens.append({"chave": chave, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs), "docs": pdfs})
         time.sleep(0.5)
     return itens
 
@@ -255,7 +258,7 @@ def fonte_quadrix() -> list[dict]:
         except Exception:
             continue
         pdfs = [(u, t) for u, t in _links(h, pagina) if u.lower().endswith(".pdf")]
-        itens.append({"chave": chave, "titulo": _titulo(h) or pagina, "pagina": pagina, "edital": _escolher_edital(pdfs),
+        itens.append({"chave": chave, "titulo": _titulo(h) or pagina, "pagina": pagina, "edital": _escolher_edital(pdfs), "docs": pdfs,
                       **({"antigo": True} if not _recente(h) else {})})
         time.sleep(0.5)
     return itens
@@ -284,7 +287,7 @@ def fonte_ibfc() -> list[dict]:
             itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": None, "antigo": True})
             continue
         pdfs = [(u.split("pdf=")[-1], t) for u, t in _links(h, pagina) if ".pdf" in u.lower()]
-        itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs),
+        itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs), "docs": pdfs,
                       "datas": _datas_da_pagina(*prazo.groups()) if prazo else {},
                       **({"antigo": True} if not _recente(h) else {})})
         time.sleep(0.5)
@@ -338,7 +341,8 @@ def fonte_aocp() -> list[dict]:
         except Exception:
             continue
         pubs = [(p.get("url") or "", p.get("nome") or "") for x in (d if isinstance(d, list) else [d]) for p in x.get("publicacoes") or []]
-        itens.append({**item, "edital": _escolher_edital([(u, t) for u, t in pubs if ".pdf" in u.lower()])})
+        pdfs = [(u, t) for u, t in pubs if ".pdf" in u.lower()]
+        itens.append({**item, "edital": _escolher_edital(pdfs), "docs": pdfs})
         time.sleep(0.5)
     return itens
 
@@ -366,7 +370,7 @@ def fonte_fundatec() -> list[dict]:
             continue
         # O ?id= do link muda a cada visita: sem ele o endereço é fixo e não gera concurso repetido.
         pdfs = [(u.split("?")[0], t) for u, t in _links(h, pagina) if ".pdf" in u.lower()]
-        itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs),
+        itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs), "docs": pdfs,
                       "datas": _datas_da_pagina(ini and ini.group(1), fim and fim.group(1))})
         time.sleep(0.5)
     return itens
@@ -388,7 +392,7 @@ def fonte_consulplan() -> list[dict]:
         except Exception:
             continue
         pdfs = [(u, t) for u, t in _links(d, pagina) if u.lower().endswith(".pdf")]
-        itens.append({"chave": pagina.split("/", 3)[-1], "titulo": titulo or pagina, "pagina": pagina, "edital": _escolher_edital(pdfs),
+        itens.append({"chave": pagina.split("/", 3)[-1], "titulo": titulo or pagina, "pagina": pagina, "edital": _escolher_edital(pdfs), "docs": pdfs,
                       **({"antigo": True} if not _recente(d) else {})})
         time.sleep(0.5)
     return itens
@@ -465,7 +469,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
     cfg = config()
     inicio = datetime.datetime.now(FUSO)
     resumo = {"inicio": inicio.isoformat(), "fontes": {}, "novos": [], "antigos": 0, "erros": []}
-    datas_pagina, abertos = {}, set()
+    datas_pagina, abertos, documentos = {}, set(), {}
     # 1) Listas das bancas
     for nome, fn in FONTES.items():
         try:
@@ -475,6 +479,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
             novos = 0
             for it in itens:
                 datas_pagina[(nome, it["chave"])] = it.get("datas") or {}
+                documentos[(nome, it["chave"])] = it.get("docs") or []
                 if it.get("aberto"):
                     abertos.add((nome, it["chave"]))
                 r = consulta("""insert into concursos_vistos(fonte, chave, titulo, pagina, edital_url, estado)
@@ -490,7 +495,20 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
         except Exception as e:
             resumo["fontes"][nome] = {"erro": str(e)[:300]}
             resumo["erros"].append(f"{nome}: {e}")
-    # 2) Ler os editais pendentes: trabalhistas, depois inscrição aberta, depois sem data conhecida, por fim encerrados
+    # 2) Mudanças nos concursos já publicados (retificacoes.py): passam na frente e contam no mesmo limite do dia
+    limite = int(cfg.get("limite", 5))
+    resumo["retificacoes"] = []
+    try:
+        retificacoes.registrar(documentos)
+        lidas = retificacoes.ler_pendentes(limite, TRABALHISTA)
+        resumo["retificacoes"] = lidas["itens"]
+        limite -= lidas["lidas"]
+        if lidas["cota"]:
+            limite, resumo["parou_por_cota"] = 0, True
+            resumo["erros"].append("A IA avisou limite de uso: parei a rodada para não atrapalhar as outras ferramentas. Continuo amanhã.")
+    except Exception as e:
+        resumo["erros"].append(f"Retificações: {str(e)[:300]}")
+    # 3) Ler os editais pendentes: trabalhistas, depois inscrição aberta, depois sem data conhecida, por fim encerrados
     hoje = datetime.date.today().isoformat()
     def ordem(p):
         chave = (p["fonte"], p["chave"])
@@ -501,7 +519,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
     pendentes = consulta("""select fonte, chave, titulo, edital_url from concursos_vistos
         where estado = 'novo' and edital_url is not null and tentativas < 3 order by visto_em""")
     pendentes.sort(key=ordem)
-    for p in pendentes[: int(cfg.get("limite", 5))]:
+    for p in pendentes[:max(0, limite)]:
         if consulta("select id from concursos where edital_url = %s", (p["edital_url"],)):
             consulta("update concursos_vistos set estado = 'ja_cadastrado', atualizado_em = now() where fonte = %s and chave = %s returning chave",
                      (p["fonte"], p["chave"]))
@@ -538,11 +556,11 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
             consulta("""update concursos_vistos set tentativas = tentativas + 1, erro = %s, atualizado_em = now(),
                         estado = case when tentativas + 1 >= 3 then 'erro' else estado end
                         where fonte = %s and chave = %s returning chave""", (str(detalhe)[:300], p["fonte"], p["chave"]))
-    resumo["pendentes"] = max(0, len(pendentes) - int(cfg.get("limite", 5)))
+    resumo["pendentes"] = max(0, len(pendentes) - max(0, limite))
     resumo["fim"] = datetime.datetime.now(FUSO).isoformat()
     _salvar_config({**cfg, "ultima": resumo})
     print(f"[robo] {len(resumo['novos'])} novos, {resumo['antigos']} antigos, erros: {resumo['erros']}", flush=True)
-    if resumo["novos"] or resumo["erros"]:
+    if resumo["novos"] or resumo["erros"] or resumo["retificacoes"]:
         _avisar(resumo)
     return resumo
 
@@ -563,12 +581,25 @@ def _avisar(resumo: dict):
         itens = ((f'<p style="font-size:13px;font-weight:bold;color:#047857">Publicados no site (passaram na checagem):</p><ul>{"".join(map(linha, pub))}</ul>' if pub else "") +
                  (f'<p style="font-size:13px;font-weight:bold;color:#b45309">Esperando você conferir:</p><ul>{"".join(map(linha, conf))}</ul>' if conf else ""))
         erros = "".join(f"<li>{escape(e)}</li>" for e in resumo["erros"])
+        mudou = resumo.get("retificacoes") or []
+        if mudou:
+            rot = {"suspensao": "CONCURSO SUSPENSO", "cancelamento": "CONCURSO CANCELADO", "retomada": "Concurso retomado"}
+            detalhe = lambda m: ", ".join(x for x in (rot.get(m.get("tipo")), m.get("motivo") or m.get("resumo") or m.get("titulo")) if x)
+            linha_m = lambda m: f"<li><b>{escape(m['orgao'])}</b>: {escape(detalhe(m))}</li>"
+            for estado, rotulo, cor in (("lida", "Editais que mudaram (já atualizado no site):", "#047857"), ("conferir", "Mudanças esperando você conferir:", "#b45309")):
+                parte = [m for m in mudou if m["estado"] == estado]
+                if parte:
+                    itens += f'<p style="font-size:13px;font-weight:bold;color:{cor}">{rotulo}</p><ul>{"".join(map(linha_m, parte))}</ul>'
         extra = (f'<div style="font-size:14px;line-height:1.6;color:#0f1a45">{itens}</div>' if itens else "") + \
                 (f'<p style="font-size:13px;color:#b91c1c">Não consegui ler:</p><ul style="font-size:13px;color:#b91c1c">{erros}</ul>' if erros else "")
         n = len(novos)
         assunto = (f"Concursos: {len(pub)} publicado(s), {len(conf)} para conferir" if n else "Robô de concursos: uma banca não foi lida")
         texto = ("O robô achou editais novos nas páginas oficiais das bancas. Os que passaram na checagem automática já estão no site, "
                  "com o aviso para o aluno conferir o edital; os outros estão em <b>A conferir</b>." if n else "Alguma página de banca não pôde ser lida hoje.")
+        if mudou:
+            assunto = f"{assunto}, {len(mudou)} edital(is) com mudança" if n else f"Concursos: {len(mudou)} edital(is) com mudança"
+            if not n:
+                texto = "O robô achou mudanças nos editais de concursos que estão no site."
         _enviar_email(para, None, assunto, assunto, texto, "Abrir o painel", site + "/admin.html",
                       aviso="Aviso automático do robô de concursos.", extra_html=extra)
     except Exception as e:

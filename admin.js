@@ -997,6 +997,7 @@ async function abaConcursos() {
   if (!AREAS_TELA.length) AREAS_TELA = await fetch(API + '/areas').then(r => r.json());
   CONCURSOS_ADM = (await api('/admin/concursos')).concursos;
   let robo = null; try { robo = await api('/admin/robo-concursos'); } catch (e) {}
+  RETIF_ADM = await api('/admin/retificacoes').catch(() => ({ conferir: [], recentes: [], na_fila: 0 }));
   if (concEdit) return formConcurso();
   const rasc = CONCURSOS_ADM.filter(c => !c.publicado), pub = CONCURSOS_ADM.filter(c => c.publicado);
   const linha = c => { const [rot, cor] = SITUACAO_ROT[c.situacao] || ['—', '']; return `<div class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -1011,6 +1012,7 @@ async function abaConcursos() {
         <label class="${BOTAO2} cursor-pointer shrink-0"><i data-lucide="file-up" class="w-4 h-4"></i><span id="ed-arq">Escolher PDF</span><input id="ed-pdf" type="file" accept="application/pdf" class="hidden" onchange="document.getElementById('ed-arq').textContent = this.files[0] ? this.files[0].name.slice(0, 24) : 'Escolher PDF'"></label></div>
       <div class="flex flex-wrap gap-2"><button id="ed-ler" onclick="lerEdital()" class="${BOTAO}"><i data-lucide="sparkles" class="w-4 h-4"></i>Ler edital com IA</button>
         <button onclick="novoConcurso()" class="${BOTAO2}"><i data-lucide="plus" class="w-4 h-4"></i>Preencher à mão</button></div></div>
+    ${cartaoRetificacoes()}
     ${robo ? cartaoRobo(robo) : ''}
     <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">A conferir (${rasc.length})</p>${rasc.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum.</p>'}</div>
     <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">Publicados (${pub.length})</p>${pub.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum ainda.</p>'}</div>
@@ -1086,7 +1088,7 @@ function cartaoRobo(r) {
   return `<div class="${CARTAO} space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-bold inline-flex items-center gap-1.5"><i data-lucide="bot" class="w-4 h-4"></i>Robô de concursos</p>
       <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${c.ativo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">${c.ativo ? 'Ligado' : 'Desligado'}</span></div>
-    <p class="text-xs text-slate-500">Todo dia, a partir das ${c.hora}h, lê as páginas oficiais da FCC, FGV, Cebraspe, Cesgranrio, Quadrix, IBFC, Instituto AOCP, Fundatec e Consulplan. Edital novo é lido pela IA (os trabalhistas primeiro; se a IA avisar limite de uso, o robô para na hora para não atrapalhar as outras ferramentas): se passa na checagem automática (órgão, banca, cargos e datas que fazem sentido), já vai para o site; se não, fica em "A conferir". Lê no máximo ${c.limite} editais por dia; o resto fica para o dia seguinte. Você recebe um e-mail quando há novidade.</p>
+    <p class="text-xs text-slate-500">Todo dia, a partir das ${c.hora}h, lê as páginas oficiais da FCC, FGV, Cebraspe, Cesgranrio, Quadrix, IBFC, Instituto AOCP, Fundatec e Consulplan. Edital novo é lido pela IA (os trabalhistas primeiro; se a IA avisar limite de uso, o robô para na hora para não atrapalhar as outras ferramentas): se passa na checagem automática (órgão, banca, cargos e datas que fazem sentido), já vai para o site; se não, fica em "A conferir". Também procura mudanças nos editais já publicados, que passam na frente. Lê no máximo ${c.limite} documentos por dia, somando tudo; o resto fica para o dia seguinte. Você recebe um e-mail quando há novidade.</p>
     ${!r.pode_rodar ? '<p class="text-xs text-rose-600">Falta a chave da IA (ROUTER9_API_KEY) neste servidor: o robô não roda aqui.</p>' : ''}
     ${u ? `<div class="text-xs"><p class="font-bold">Última rodada: ${data(u.inicio)} · ${u.novos.length} novo(s), ${u.antigos} antigo(s) ignorado(s)${u.pendentes ? `, ${u.pendentes} na fila` : ''}</p><ul class="list-disc pl-5 mt-1 text-slate-600 dark:text-slate-400">${fontes}</ul></div>` : '<p class="text-xs text-slate-500">Ainda não rodou.</p>'}
     ${Object.keys(porFonte).length ? `<p class="text-[11px] text-slate-500">${Object.entries(porFonte).map(([f, l]) => `<b>${esc(f)}</b>: ${l.join(', ')}`).join(' · ')}</p>` : ''}
@@ -1094,8 +1096,42 @@ function cartaoRobo(r) {
     <div class="flex flex-wrap items-end gap-2">
       <button onclick="rodarRobo()" class="${BOTAO}" ${r.rodando || !r.pode_rodar ? 'disabled' : ''}><i data-lucide="${r.rodando ? 'loader' : 'play'}" class="w-4 h-4 ${r.rodando ? 'animate-spin' : ''}"></i>${r.rodando ? 'Rodando...' : 'Rodar agora'}</button>
       <button onclick="salvarRobo({ ...${attr(JSON.stringify(c))}, ativo: ${!c.ativo} })" class="${BOTAO2}">${c.ativo ? 'Desligar' : 'Ligar'}</button>
-      <label class="text-xs font-bold text-slate-500">Editais por dia<input type="number" min="1" max="30" value="${c.limite}" onchange="salvarRobo({ ...${attr(JSON.stringify(c))}, limite: +this.value })" class="${CAMPO} mt-1 !w-24"></label>
+      <label class="text-xs font-bold text-slate-500">Leituras por dia<input type="number" min="1" max="30" value="${c.limite}" onchange="salvarRobo({ ...${attr(JSON.stringify(c))}, limite: +this.value })" class="${CAMPO} mt-1 !w-24"></label>
     </div></div>`;
+}
+// ---------- RETIFICAÇÕES (mudanças nos editais dos concursos publicados) ----------
+let RETIF_ADM = { conferir: [], recentes: [], na_fila: 0 };
+const DATAS_RETIF = [['inscricoes_inicio', 'Início das inscrições'], ['inscricoes_fim', 'Fim das inscrições'], ['isencao_fim', 'Isenção até'], ['prova_data', 'Prova objetiva']];
+const TIPOS_RETIF = [['mudanca', 'Mudança no edital'], ['suspensao', 'Concurso suspenso'], ['cancelamento', 'Concurso cancelado'], ['retomada', 'Concurso retomado']];
+function textoMudancas(l) { return (l || []).map(m => `${esc(m.rotulo)}: ${/^\d{4}-/.test(m.de || '') ? dataBR(m.de) + ' → ' : ''}${/^\d{4}-\d{2}-\d{2}$/.test(m.para || '') ? dataBR(m.para) : esc(m.para || 'sem data')}`).join(' · '); }
+function cartaoRetificacoes() {
+  const { conferir, recentes, na_fila } = RETIF_ADM;
+  if (!conferir.length && !recentes.length && !na_fila) return '';
+  const doc = r => r.url ? `<a href="${attr(r.url)}" target="_blank" rel="noopener" class="${BOTAO2}"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Abrir documento</a>` : '';
+  const ficha = r => {
+    const nova = Object.fromEntries((r.mudancas || []).filter(m => DATAS_RETIF.some(d => d[0] === m.campo)).map(m => [m.campo, m.para]));
+    return `<form id="retif-${r.id}" onsubmit="event.preventDefault(); publicarRetif(${r.id})" class="p-3 rounded-xl border border-amber-300 dark:border-amber-800 space-y-3">
+      <div><p class="text-sm font-bold">${esc(r.orgao)}</p><p class="text-xs text-slate-500">${esc(r.titulo || 'Retificação')}</p>
+      <p class="text-xs text-amber-700 dark:text-amber-300 mt-1">Por que parou aqui: ${esc(r.motivo || 'a IA não teve certeza')}. O site continua com as datas antigas.</p></div>
+      <div class="grid sm:grid-cols-4 gap-2">${DATAS_RETIF.map(([k, t]) => `<label class="text-xs font-bold text-slate-500">${t}<input type="date" name="${k}" value="${attr((nova[k] || r[k] || '').slice(0, 10))}" class="${CAMPO} mt-1 ${nova[k] ? '!border-amber-500' : ''}"><span class="block font-normal mt-0.5">no site: ${dataBR(r[k])}</span></label>`).join('')}</div>
+      <div class="grid sm:grid-cols-4 gap-2"><label class="text-xs font-bold text-slate-500">O que aconteceu<select name="tipo" class="${CAMPO} mt-1">${TIPOS_RETIF.map(([v, t]) => `<option value="${v}" ${v === r.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="text-xs font-bold text-slate-500 sm:col-span-3">Frase para o aluno<input name="resumo" maxlength="300" value="${attr(r.resumo || '')}" class="${CAMPO} mt-1"></label></div>
+      <div class="flex flex-wrap gap-2">${doc(r)}<button class="${BOTAO}"><i data-lucide="check" class="w-4 h-4"></i>Publicar mudança</button><button type="button" onclick="ignorarRetif(${r.id})" class="${BOTAO2}">Ignorar</button></div></form>`;
+  };
+  return `<div class="${CARTAO} space-y-3"><p class="text-sm font-bold">Mudanças nos editais${conferir.length ? ` (${conferir.length} para conferir)` : ''}</p>
+    ${conferir.map(ficha).join('') || '<p class="text-xs text-slate-500">Nada para conferir.</p>'}
+    ${na_fila ? `<p class="text-xs text-slate-500">${na_fila} documento(s) na fila para o robô ler.</p>` : ''}
+    ${recentes.length ? `<details class="text-xs"><summary class="cursor-pointer font-bold">Últimas mudanças no site (${recentes.length})</summary><ul class="list-disc pl-5 mt-1 space-y-1">${recentes.map(r => `<li><b>${esc(r.orgao)}</b>: ${textoMudancas(r.mudancas) || esc(r.resumo || r.titulo || '')}${r.url ? ` <a href="${attr(r.url)}" target="_blank" rel="noopener" class="underline">documento</a>` : ''}</li>`).join('')}</ul></details>` : ''}</div>`;
+}
+async function publicarRetif(id) {
+  const f = document.getElementById('retif-' + id);
+  const corpo = { tipo: f.tipo.value, resumo: f.resumo.value, ...Object.fromEntries(DATAS_RETIF.map(([k]) => [k, f[k].value || null])) };
+  if (corpo.tipo === 'cancelamento' && !confirm('Mostrar este concurso como cancelado para os alunos?')) return;
+  try { await api(`/admin/retificacoes/${id}/publicar`, { method: 'POST', body: JSON.stringify(corpo) }); aviso('Mudança publicada.'); await abaConcursos(); icones(); } catch (e) { aviso(e.message, true); }
+}
+async function ignorarRetif(id) {
+  if (!confirm('Ignorar este documento? O aviso some para os alunos e nada muda no concurso.')) return;
+  try { await api(`/admin/retificacoes/${id}/ignorar`, { method: 'POST' }); aviso('Documento ignorado.'); await abaConcursos(); icones(); } catch (e) { aviso(e.message, true); }
 }
 async function rodarRobo() {
   try { const r = await api('/admin/robo-concursos/rodar', { method: 'POST' }); aviso(r.mensagem, !r.ok); await abaConcursos(); icones(); } catch (e) { aviso(e.message, true); }

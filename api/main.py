@@ -612,10 +612,13 @@ except Exception as _e:
 
 # Robô de concursos (robo_concursos.py): todo dia lê as páginas oficiais das bancas e cadastra editais "a conferir".
 import robo_concursos as _robo  # noqa: E402
+import retificacoes as _retificacoes  # noqa: E402
 
+app.include_router(_retificacoes.rota)
 app.include_router(_robo.rota)
 try:
     _robo.preparar_tabelas()
+    _retificacoes.preparar_tabelas()
     _robo.iniciar()
 except Exception as _e:
     print("Aviso: robô de concursos não preparado agora:", _e)
