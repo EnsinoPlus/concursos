@@ -996,6 +996,7 @@ function dataBR(d) { return d ? d.slice(0, 10).split('-').reverse().join('/') : 
 async function abaConcursos() {
   if (!AREAS_TELA.length) AREAS_TELA = await fetch(API + '/areas').then(r => r.json());
   CONCURSOS_ADM = (await api('/admin/concursos')).concursos;
+  let robo = null; try { robo = await api('/admin/robo-concursos'); } catch (e) {}
   if (concEdit) return formConcurso();
   const rasc = CONCURSOS_ADM.filter(c => !c.publicado), pub = CONCURSOS_ADM.filter(c => c.publicado);
   const linha = c => { const [rot, cor] = SITUACAO_ROT[c.situacao] || ['—', '']; return `<div class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -1010,6 +1011,7 @@ async function abaConcursos() {
         <label class="${BOTAO2} cursor-pointer shrink-0"><i data-lucide="file-up" class="w-4 h-4"></i><span id="ed-arq">Escolher PDF</span><input id="ed-pdf" type="file" accept="application/pdf" class="hidden" onchange="document.getElementById('ed-arq').textContent = this.files[0] ? this.files[0].name.slice(0, 24) : 'Escolher PDF'"></label></div>
       <div class="flex flex-wrap gap-2"><button id="ed-ler" onclick="lerEdital()" class="${BOTAO}"><i data-lucide="sparkles" class="w-4 h-4"></i>Ler edital com IA</button>
         <button onclick="novoConcurso()" class="${BOTAO2}"><i data-lucide="plus" class="w-4 h-4"></i>Preencher à mão</button></div></div>
+    ${robo ? cartaoRobo(robo) : ''}
     <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">A conferir (${rasc.length})</p>${rasc.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum.</p>'}</div>
     <div class="${CARTAO} space-y-2"><p class="text-sm font-bold">Publicados (${pub.length})</p>${pub.map(linha).join('') || '<p class="text-xs text-slate-500">Nenhum ainda.</p>'}</div>
   </div>`);
@@ -1073,4 +1075,31 @@ async function salvarConcurso(publicar) {
 async function apagarConcurso() {
   if (!confirm('Apagar este concurso? Não dá para desfazer.')) return;
   try { await api('/admin/concursos/' + concEdit.id, { method: 'DELETE' }); concEdit = null; aviso('Apagado.'); await abaConcursos(); icones(); } catch (e) { aviso(e.message, true); }
+}
+
+// ---------- ROBÔ DE CONCURSOS (lê as páginas oficiais das bancas todo dia) ----------
+const ESTADOS_ROBO = { lido: 'lidos', novo: 'na fila', antigo: 'antigos (ignorados)', sem_edital: 'sem edital ainda', erro: 'com erro', ja_cadastrado: 'já cadastrados' };
+function cartaoRobo(r) {
+  const u = r.ultima, c = r.config;
+  const porFonte = {}; r.contagem.forEach(x => { (porFonte[x.fonte] = porFonte[x.fonte] || []).push(`${x.n} ${ESTADOS_ROBO[x.estado] || x.estado}`); });
+  const fontes = u ? Object.entries(u.fontes || {}).map(([f, v]) => `<li><b>${esc(f)}</b>: ${v.erro ? `<span class="text-rose-600">não foi lida (${esc(v.erro)})</span>` : `${v.lidos} na página, ${v.novos} novos`}</li>`).join('') : '';
+  return `<div class="${CARTAO} space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm font-bold inline-flex items-center gap-1.5"><i data-lucide="bot" class="w-4 h-4"></i>Robô de concursos</p>
+      <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${c.ativo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">${c.ativo ? 'Ligado' : 'Desligado'}</span></div>
+    <p class="text-xs text-slate-500">Todo dia, a partir das ${c.hora}h, lê as páginas oficiais da FCC, FGV e Cebraspe. Edital novo é lido pela IA e entra em "A conferir" (os trabalhistas primeiro). Lê no máximo ${c.limite} editais por dia; o resto fica para o dia seguinte. Você recebe um e-mail quando há novidade.</p>
+    ${!r.pode_rodar ? '<p class="text-xs text-rose-600">Falta a chave da IA (ROUTER9_API_KEY) neste servidor: o robô não roda aqui.</p>' : ''}
+    ${u ? `<div class="text-xs"><p class="font-bold">Última rodada: ${data(u.inicio)} · ${u.novos.length} novo(s), ${u.antigos} antigo(s) ignorado(s)${u.pendentes ? `, ${u.pendentes} na fila` : ''}</p><ul class="list-disc pl-5 mt-1 text-slate-600 dark:text-slate-400">${fontes}</ul></div>` : '<p class="text-xs text-slate-500">Ainda não rodou.</p>'}
+    ${Object.keys(porFonte).length ? `<p class="text-[11px] text-slate-500">${Object.entries(porFonte).map(([f, l]) => `<b>${esc(f)}</b>: ${l.join(', ')}`).join(' · ')}</p>` : ''}
+    ${r.erros.length ? `<details class="text-xs"><summary class="cursor-pointer text-rose-600 font-bold">${r.erros.length} edital(is) com erro de leitura</summary><ul class="list-disc pl-5 mt-1">${r.erros.map(e => `<li>${esc(e.fonte)} · ${esc(e.titulo)}: ${esc(e.erro || '')}${e.pagina ? ` <a href="${attr(e.pagina)}" target="_blank" class="underline">abrir</a>` : ''}</li>`).join('')}</ul></details>` : ''}
+    <div class="flex flex-wrap items-end gap-2">
+      <button onclick="rodarRobo()" class="${BOTAO}" ${r.rodando || !r.pode_rodar ? 'disabled' : ''}><i data-lucide="${r.rodando ? 'loader' : 'play'}" class="w-4 h-4 ${r.rodando ? 'animate-spin' : ''}"></i>${r.rodando ? 'Rodando...' : 'Rodar agora'}</button>
+      <button onclick="salvarRobo({ ...${attr(JSON.stringify(c))}, ativo: ${!c.ativo} })" class="${BOTAO2}">${c.ativo ? 'Desligar' : 'Ligar'}</button>
+      <label class="text-xs font-bold text-slate-500">Editais por dia<input type="number" min="1" max="30" value="${c.limite}" onchange="salvarRobo({ ...${attr(JSON.stringify(c))}, limite: +this.value })" class="${CAMPO} mt-1 !w-24"></label>
+    </div></div>`;
+}
+async function rodarRobo() {
+  try { const r = await api('/admin/robo-concursos/rodar', { method: 'POST' }); aviso(r.mensagem, !r.ok); await abaConcursos(); icones(); } catch (e) { aviso(e.message, true); }
+}
+async function salvarRobo(c) {
+  try { await api('/admin/robo-concursos', { method: 'PUT', body: JSON.stringify(c) }); aviso('Robô atualizado.'); await abaConcursos(); icones(); } catch (e) { aviso(e.message, true); }
 }

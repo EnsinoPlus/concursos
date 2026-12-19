@@ -610,6 +610,17 @@ except Exception as _e:
     print("Aviso: tabela de concursos não preparada agora:", _e)
 
 
+# Robô de concursos (robo_concursos.py): todo dia lê as páginas oficiais das bancas e cadastra editais "a conferir".
+import robo_concursos as _robo  # noqa: E402
+
+app.include_router(_robo.rota)
+try:
+    _robo.preparar_tabelas()
+    _robo.iniciar()
+except Exception as _e:
+    print("Aviso: robô de concursos não preparado agora:", _e)
+
+
 # Busca nas questões (busca.py).
 from busca import rota as _rota_busca  # noqa: E402
 

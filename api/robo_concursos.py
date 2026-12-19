@@ -1,0 +1,377 @@
+"""Robô de concursos: todo dia, de madrugada, procura editais novos nas páginas oficiais das bancas.
+
+Como funciona:
+- Lê a lista de concursos de cada banca (só fontes oficiais: FCC, FGV e Cebraspe por enquanto).
+- O que ainda não foi visto (tabela concursos_vistos) tem o edital lido pela IA (concursos.extrair_do_edital)
+  e entra em concursos como "a conferir" (publicado = false, origem = 'robo'). Nada é publicado sozinho.
+- Concurso antigo (prova ou inscrições já passadas há tempo) só é marcado como visto, sem entrar na lista.
+- Prioridade para a área Trabalhista (TRT, TST, MPT, Auditor-Fiscal do Trabalho), lidos primeiro.
+- No máximo `limite` editais por rodada, para não gastar IA demais de uma vez; o resto fica para o dia seguinte.
+- No fim, se houver novidade ou se uma banca não puder ser lida, avisa o administrador principal por e-mail.
+- Só roda onde há ROUTER9_API_KEY (no servidor). Configuração em conteudo.chave = 'robo_concursos'.
+"""
+import datetime
+import json
+import os
+import re
+import threading
+import time
+import urllib.request
+from html import unescape
+from urllib.parse import urljoin
+
+from fastapi import APIRouter, Request
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel
+
+from main import consulta, pool
+
+rota = APIRouter()
+FUSO = datetime.timezone(datetime.timedelta(hours=-3))
+PADRAO = {"ativo": True, "hora": 3, "limite": 8}
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+TRABALHISTA = re.compile(r"\b(TRT|TST|MPT|CSJT)\b|trabalho|AFT\b|auditor.fiscal", re.I)
+_rodando = threading.Lock()
+
+
+def preparar_tabelas():
+    with pool.connection() as c:
+        c.execute("""create table if not exists concursos_vistos(
+            fonte text not null,
+            chave text not null,
+            titulo text,
+            pagina text,
+            edital_url text,
+            estado text not null default 'novo',
+            concurso_id integer references concursos(id) on delete set null,
+            tentativas integer not null default 0,
+            erro text,
+            visto_em timestamptz not null default now(),
+            atualizado_em timestamptz not null default now(),
+            primary key (fonte, chave))""")
+        try:
+            with c.transaction():
+                c.execute("alter table concursos_vistos owner to concursos_app")
+        except Exception:
+            pass
+
+
+def config() -> dict:
+    linha = consulta("select valor from conteudo where chave = 'robo_concursos'")
+    return {**PADRAO, **(linha[0]["valor"] if linha else {})}
+
+
+def _salvar_config(valor: dict):
+    consulta("""insert into conteudo(chave, valor, atualizado) values('robo_concursos', %s, now())
+                on conflict (chave) do update set valor = excluded.valor, atualizado = now() returning chave""", (Jsonb(valor),))
+
+
+# ---------- Leitura das páginas ----------
+def _pegar(url: str, json_: bool = False):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        dados = r.read(8 * 1024 * 1024)
+    return json.loads(dados) if json_ else dados.decode("utf-8", errors="ignore")
+
+
+def _links(html: str, base: str) -> list[tuple[str, str]]:
+    """(endereço, texto) de cada <a> da página."""
+    saida = []
+    for m in re.finditer(r'<a\s[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html, re.S | re.I):
+        texto = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", m.group(2)))).strip()
+        saida.append((urljoin(base, unescape(m.group(1))), texto))
+    return saida
+
+
+def _escolher_edital(pdfs: list[tuple[str, str]]) -> str | None:
+    """Entre os PDFs da página, o edital de abertura (ou o edital consolidado/retificado mais recente)."""
+    ruins = re.compile(r"retifica|convoca|resultado|gabarito|homologa|recurso|isen|inscri|deferid|candidatos|local|estat|comunicado|extrato", re.I)
+    def nota(par):
+        u, t = par
+        alvo = (t + " " + u.rsplit("/", 1)[-1]).lower()
+        if re.search(r"impugna|respost|resultado|convoca|gabarito|homologa", alvo):
+            return 9
+        if "abertura" in alvo:
+            return 1 if "retifica" in alvo else 0
+        if re.search(r"edital", alvo) and ("retificado" in alvo or "consolidado" in alvo) and not re.search(r"resultado|convoca|gabarito", alvo):
+            return 2
+        if re.search(r"edital", alvo) and not ruins.search(alvo):
+            return 3
+        return 9
+    melhores = sorted(pdfs, key=nota)
+    return melhores[0][0] if melhores and nota(melhores[0]) < 9 else None
+
+
+def _recente(html: str, dias: int = 120) -> bool:
+    """A página tem alguma data dd/mm/aaaa dos últimos `dias` dias (ou futura)?"""
+    limite = datetime.date.today() - datetime.timedelta(days=dias)
+    for d, m, a in re.findall(r"\b(\d{2})/(\d{2})/(20\d{2})\b", html):
+        try:
+            if datetime.date(int(a), int(m), int(d)) >= limite:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def fonte_fcc() -> list[dict]:
+    base = "https://www.concursosfcc.com.br/"
+    html = _pegar(base)
+    codigos = sorted(set(re.findall(r"concursos/([a-z0-9]+)/index\.html", html, re.I)))
+    itens = []
+    for cod in codigos:
+        pagina = f"{base}concursos/{cod}/index.html"
+        try:
+            h = _pegar(pagina)
+        except Exception:
+            continue
+        titulo = re.search(r"<title>(.*?)</title>", h, re.S | re.I)
+        titulo = re.sub(r"\s+", " ", unescape(titulo.group(1))).strip() if titulo else cod
+        pdfs = [(u.split("file=")[-1], t) for u, t in _links(h, pagina) if ".pdf" in u.lower()]
+        itens.append({"chave": cod, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs)})
+        time.sleep(0.5)
+    return itens
+
+
+def fonte_fgv() -> list[dict]:
+    base = "https://conhecimento.fgv.br/concursos"
+    html = _pegar(base)
+    slugs = sorted(set(re.findall(r'href="/concursos/([a-z0-9._-]+)"', html, re.I)) - {"nosso-portfolio"})
+    itens = []
+    for slug in slugs:
+        pagina = f"{base}/{slug}"
+        try:
+            h = _pegar(pagina)
+        except Exception:
+            continue
+        # A lista da FGV mistura concursos de anos atrás: só segue os que têm alguma data nos últimos 4 meses ou adiante.
+        if not _recente(h):
+            itens.append({"chave": slug, "titulo": slug, "pagina": pagina, "edital": None, "antigo": True})
+            continue
+        titulo = re.search(r"<h1[^>]*>(.*?)</h1>", h, re.S | re.I)
+        titulo = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", titulo.group(1)))).strip() if titulo else slug
+        pdfs = [(u, t) for u, t in _links(h, pagina) if u.lower().endswith(".pdf")]
+        itens.append({"chave": slug, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs)})
+        time.sleep(0.5)
+    return itens
+
+
+def fonte_cebraspe() -> list[dict]:
+    api = "https://apis.cebraspe.org.br/cebraspe/eventos"
+    fases = _pegar(api + "/tipo/concursos/", json_=True)
+    ano = datetime.date.today().year
+    itens = []
+    for fase in fases:
+        if fase.get("faseEvento") == "Encerrados":
+            continue
+        for ev in fase.get("eventos") or []:
+            ident = ev.get("eventoURL")
+            if not ident:
+                continue
+            if int(ev.get("eventoAno") or 0) < ano - 1:
+                itens.append({"chave": ident, "titulo": ev.get("eventoNomeAbreviado") or ident, "pagina": "", "edital": None, "antigo": True})
+                continue
+            try:
+                d = _pegar(f"{api}/{ident}", json_=True)
+                d = d[0] if isinstance(d, list) else d
+            except Exception:
+                continue
+            arquivos = d.get("arquivosEdital") or []
+            if isinstance(arquivos, str):
+                arquivos = []
+            pdfs = []
+            for a in arquivos:
+                nome = a.get("nomeArquivo") or ""
+                if not nome.lower().endswith(".pdf"):
+                    continue
+                url = (f"https://cdn.cebraspe.org.br/{nome}" if a.get("isGuid")
+                       else f"https://cdn.cebraspe.org.br/concursos/{ident}/arquivos/{nome}")
+                pdfs.append((url, a.get("descricaoArquivo") or ""))
+            itens.append({"chave": ident, "titulo": ev.get("eventoNomeAbreviado") or ident,
+                          "pagina": f"https://www.cebraspe.org.br/concursos/{ident}", "edital": _escolher_edital(pdfs)})
+            time.sleep(0.5)
+    return itens
+
+
+FONTES = {"FCC": fonte_fcc, "FGV": fonte_fgv, "Cebraspe": fonte_cebraspe}
+
+
+# ---------- Uma rodada ----------
+def _antigo(d: dict) -> bool:
+    hoje = datetime.date.today()
+    def dia(k):
+        try:
+            return datetime.date.fromisoformat((d.get(k) or "")[:10])
+        except ValueError:
+            return None
+    prova, fim = dia("prova_data"), dia("inscricoes_fim")
+    if prova:
+        return prova < hoje - datetime.timedelta(days=30)
+    return bool(fim and fim < hoje - datetime.timedelta(days=60))
+
+
+def rodada(forcar: bool = False) -> dict:
+    """Lê as fontes, registra o que é novo e lê até `limite` editais. Devolve o resumo."""
+    from concursos import Edital, extrair_do_edital, _valores, _CAMPOS, ConcursoDados
+    if not _rodando.acquire(blocking=False):
+        return {"erro": "O robô já está rodando."}
+    with pool.connection() as trava:
+        if not trava.execute("select pg_try_advisory_lock(812605)").fetchone()["pg_try_advisory_lock"]:
+            _rodando.release()
+            return {"erro": "O robô já está rodando em outro processo."}
+        try:
+            return _rodada(Edital, extrair_do_edital, _valores, _CAMPOS, ConcursoDados)
+        finally:
+            trava.execute("select pg_advisory_unlock(812605)")
+            _rodando.release()
+
+
+def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
+    cfg = config()
+    inicio = datetime.datetime.now(FUSO)
+    resumo = {"inicio": inicio.isoformat(), "fontes": {}, "novos": [], "antigos": 0, "erros": []}
+    # 1) Listas das bancas
+    for nome, fn in FONTES.items():
+        try:
+            itens = fn()
+            if not itens:
+                raise RuntimeError("nenhum concurso encontrado (a página pode ter mudado)")
+            novos = 0
+            for it in itens:
+                r = consulta("""insert into concursos_vistos(fonte, chave, titulo, pagina, edital_url, estado)
+                    values(%s,%s,%s,%s,%s,%s) on conflict (fonte, chave) do update
+                      set edital_url = coalesce(concursos_vistos.edital_url, excluded.edital_url),
+                          estado = case when concursos_vistos.estado = 'sem_edital' and excluded.edital_url is not null
+                                        then 'novo' else concursos_vistos.estado end
+                    returning (xmax = 0) as inserido""",
+                             (nome, it["chave"], it["titulo"][:300], it["pagina"], it["edital"],
+                              "antigo" if it.get("antigo") else ("novo" if it["edital"] else "sem_edital")))
+                novos += 1 if r and r[0]["inserido"] else 0
+            resumo["fontes"][nome] = {"lidos": len(itens), "novos": novos}
+        except Exception as e:
+            resumo["fontes"][nome] = {"erro": str(e)[:300]}
+            resumo["erros"].append(f"{nome}: {e}")
+    # 2) Ler os editais pendentes (trabalhistas primeiro)
+    pendentes = consulta("""select fonte, chave, titulo, edital_url from concursos_vistos
+        where estado = 'novo' and edital_url is not null and tentativas < 3 order by visto_em""")
+    pendentes.sort(key=lambda p: 0 if TRABALHISTA.search(p["titulo"] or "") else 1)
+    for p in pendentes[: int(cfg.get("limite", 8))]:
+        if consulta("select id from concursos where edital_url = %s", (p["edital_url"],)):
+            consulta("update concursos_vistos set estado = 'ja_cadastrado', atualizado_em = now() where fonte = %s and chave = %s returning chave",
+                     (p["fonte"], p["chave"]))
+            continue
+        try:
+            d = extrair(Edital(url=p["edital_url"]))
+            if _antigo(d):
+                consulta("update concursos_vistos set estado = 'antigo', atualizado_em = now() where fonte = %s and chave = %s returning chave",
+                         (p["fonte"], p["chave"]))
+                resumo["antigos"] += 1
+                continue
+            d["origem"], d["publicado"] = "robo", False
+            if not d.get("orgao"):
+                d["orgao"] = p["titulo"] or p["chave"]
+            if not d.get("banca"):
+                d["banca"] = p["fonte"]
+            marcas = ", ".join(["%s"] * 16)
+            novo = consulta(f"insert into concursos({_CAMPOS}) values({marcas}) returning id, orgao, banca",
+                            _valores(ConcursoDados(**d)))[0]
+            consulta("""update concursos_vistos set estado = 'lido', concurso_id = %s, erro = null, atualizado_em = now()
+                        where fonte = %s and chave = %s returning chave""", (novo["id"], p["fonte"], p["chave"]))
+            resumo["novos"].append({"id": novo["id"], "orgao": novo["orgao"], "banca": novo["banca"],
+                                    "trabalhista": bool(TRABALHISTA.search((p["titulo"] or "") + " " + novo["orgao"]))})
+        except Exception as e:
+            detalhe = getattr(e, "detail", None) or str(e)
+            consulta("""update concursos_vistos set tentativas = tentativas + 1, erro = %s, atualizado_em = now(),
+                        estado = case when tentativas + 1 >= 3 then 'erro' else estado end
+                        where fonte = %s and chave = %s returning chave""", (str(detalhe)[:300], p["fonte"], p["chave"]))
+    resumo["pendentes"] = max(0, len(pendentes) - int(cfg.get("limite", 8)))
+    resumo["fim"] = datetime.datetime.now(FUSO).isoformat()
+    _salvar_config({**cfg, "ultima": resumo})
+    print(f"[robo] {len(resumo['novos'])} novos, {resumo['antigos']} antigos, erros: {resumo['erros']}", flush=True)
+    if resumo["novos"] or resumo["erros"]:
+        _avisar(resumo)
+    return resumo
+
+
+def _avisar(resumo: dict):
+    para = os.environ.get("ADMIN_PRINCIPAL", "").strip()
+    if not para:
+        return
+    try:
+        from contas import _enviar_email
+        from html import escape
+        site = (os.environ.get("SITE_URL") or "").rstrip("/")
+        novos = sorted(resumo["novos"], key=lambda n: not n["trabalhista"])
+        itens = "".join(f'<li>{"⭐ " if n["trabalhista"] else ""}{escape(n["orgao"])} ({escape(n["banca"] or "")})</li>' for n in novos)
+        erros = "".join(f"<li>{escape(e)}</li>" for e in resumo["erros"])
+        extra = (f'<ul style="font-size:14px;line-height:1.6;color:#0f1a45">{itens}</ul>' if itens else "") + \
+                (f'<p style="font-size:13px;color:#b91c1c">Não consegui ler:</p><ul style="font-size:13px;color:#b91c1c">{erros}</ul>' if erros else "")
+        n = len(novos)
+        assunto = f"{n} concurso{'s' if n != 1 else ''} novo{'s' if n != 1 else ''} para conferir" if n else "Robô de concursos: uma banca não foi lida"
+        texto = ("O robô achou editais novos nas páginas oficiais das bancas. Eles estão em <b>A conferir</b>; "
+                 "nada aparece para os alunos antes de você publicar." if n else "Alguma página de banca não pôde ser lida hoje.")
+        _enviar_email(para, None, assunto, assunto, texto, "Abrir o painel", site + "/admin.html",
+                      aviso="Aviso automático do robô de concursos.", extra_html=extra)
+    except Exception as e:
+        print("[robo] falha ao avisar por e-mail:", e, flush=True)
+
+
+# ---------- Laço diário ----------
+def _laco():
+    time.sleep(120)
+    while True:
+        try:
+            cfg = config()
+            agora = datetime.datetime.now(FUSO)
+            ultima = (cfg.get("ultima") or {}).get("inicio", "")[:10]
+            if cfg.get("ativo") and agora.hour >= int(cfg.get("hora", 3)) and ultima != agora.date().isoformat():
+                rodada()
+        except Exception as e:
+            print("[robo] erro na rodada:", e, flush=True)
+        time.sleep(900)
+
+
+def iniciar():
+    if os.environ.get("ROUTER9_API_KEY", "").strip():
+        threading.Thread(target=_laco, daemon=True, name="robo-concursos").start()
+
+
+# ---------- Painel ----------
+class ConfigRobo(BaseModel):
+    ativo: bool = True
+    hora: int = 3
+    limite: int = 8
+
+
+def _admin(request: Request):
+    from admin import exigir_admin
+    return exigir_admin(request)
+
+
+@rota.get("/api/admin/robo-concursos")
+def ver_robo(request: Request):
+    _admin(request)
+    cfg = config()
+    contagem = consulta("select fonte, estado, count(*)::int as n from concursos_vistos group by 1, 2 order by 1, 2")
+    erros = consulta("""select fonte, titulo, pagina, erro from concursos_vistos where estado = 'erro' or (erro is not null and estado = 'novo')
+                        order by atualizado_em desc limit 10""")
+    return {"config": {k: cfg[k] for k in ("ativo", "hora", "limite")}, "ultima": cfg.get("ultima"),
+            "contagem": contagem, "erros": erros, "rodando": _rodando.locked(),
+            "pode_rodar": bool(os.environ.get("ROUTER9_API_KEY", "").strip())}
+
+
+@rota.put("/api/admin/robo-concursos")
+def salvar_robo(corpo: ConfigRobo, request: Request):
+    _admin(request)
+    cfg = config()
+    _salvar_config({**cfg, "ativo": corpo.ativo, "hora": max(0, min(23, corpo.hora)), "limite": max(1, min(30, corpo.limite))})
+    return {"ok": True}
+
+
+@rota.post("/api/admin/robo-concursos/rodar")
+def rodar_agora(request: Request):
+    _admin(request)
+    if _rodando.locked():
+        return {"ok": False, "mensagem": "O robô já está rodando."}
+    threading.Thread(target=rodada, daemon=True, name="robo-concursos-agora").start()
+    return {"ok": True, "mensagem": "Robô iniciado. Leva alguns minutos; atualize a página depois."}

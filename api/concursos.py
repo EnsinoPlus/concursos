@@ -333,6 +333,11 @@ def ler_edital(e: Edital, request: Request):
     _admin(request)
     if not e.url.strip() and not e.pdf_base64:
         raise HTTPException(400, "Cole o link do edital ou escolha o PDF.")
+    return extrair_do_edital(e)
+
+
+def extrair_do_edital(e: Edital) -> dict:
+    """Usado pelo botão do painel e pelo robô (robo_concursos.py)."""
     texto = _recortar(_texto_do_edital(e))
     if len(texto.strip()) < 300:
         raise HTTPException(400, "Não achei texto no edital (pode ser um PDF escaneado, só com imagem).")
