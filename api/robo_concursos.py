@@ -1,7 +1,7 @@
 """Robô de concursos: todo dia, de madrugada, procura editais novos nas páginas oficiais das bancas.
 
 Como funciona:
-- Lê a lista de concursos de cada banca (só fontes oficiais: FCC, FGV e Cebraspe por enquanto).
+- Lê a lista de concursos de cada banca (só fontes oficiais; ver FONTES).
 - O que ainda não foi visto (tabela concursos_vistos) tem o edital lido pela IA (concursos.extrair_do_edital)
   e entra em concursos (origem = 'robo'). Se passa na checagem automática (checagem()), já é publicado,
   com o aviso para o aluno conferir o edital; se não, fica "a conferir" (publicado = false).
@@ -31,9 +31,11 @@ from main import consulta, pool
 
 rota = APIRouter()
 FUSO = datetime.timezone(datetime.timedelta(hours=-3))
-PADRAO = {"ativo": True, "hora": 3, "limite": 8}
+PADRAO = {"ativo": True, "hora": 3, "limite": 5}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
 TRABALHISTA = re.compile(r"\b(TRT|TST|MPT|CSJT)\b|trabalho|AFT\b|auditor.fiscal", re.I)
+# Seleções que não são concurso nem emprego público: não gastam leitura da IA.
+NAO_CONCURSO = re.compile(r"mestrado|vestibular|resid[êe]ncia (m[ée]dica|multi|em [áa]rea)|\bprova AMB\b", re.I)
 _rodando = threading.Lock()
 
 
@@ -75,7 +77,7 @@ def _pegar(url: str, json_: bool = False):
     with urllib.request.urlopen(req, timeout=40) as r:
         dados = r.read(8 * 1024 * 1024)
     if json_:
-        return json.loads(dados)
+        return json.loads(dados.decode("utf-8-sig"))
     try:
         return dados.decode("utf-8")
     except UnicodeDecodeError:
@@ -97,7 +99,7 @@ def _escolher_edital(pdfs: list[tuple[str, str]]) -> str | None:
     def nota(par):
         u, t = par
         alvo = (t + " " + u.rsplit("/", 1)[-1]).lower()
-        if re.search(r"impugna|respost|resultado|convoca|gabarito|homologa", alvo):
+        if re.search(r"impugna|respost|resultado|convoca|gabarito|homologa|deferi|prorroga|^\W*(\d{2}/\d{2}/\d{4})?\W*anexo", alvo):
             return 9
         if "abertura" in alvo:
             if re.search(r"atualizad|consolidad|retificado", alvo):
@@ -198,7 +200,8 @@ def fonte_cebraspe() -> list[dict]:
                        else f"https://cdn.cebraspe.org.br/concursos/{ident}/arquivos/{nome}")
                 pdfs.append((url, a.get("descricaoArquivo") or ""))
             itens.append({"chave": ident, "titulo": ev.get("eventoNomeAbreviado") or ident,
-                          "pagina": f"https://www.cebraspe.org.br/concursos/{ident}", "edital": _escolher_edital(pdfs)})
+                          "pagina": f"https://www.cebraspe.org.br/concursos/{ident}", "edital": _escolher_edital(pdfs),
+                          "aberto": fase.get("faseEvento") in ("Novos", "Inscrições Abertas")})
             time.sleep(0.5)
     return itens
 
@@ -275,19 +278,126 @@ def fonte_ibfc() -> list[dict]:
         nome = re.search(r"(?:Concurso P[úu]blico|Processo Seletivo[^0-9]{0,30}?)\s+(.{5,200}?)\s+Inscri[çc][õo]es de", texto)
         titulo = nome.group(1).strip() if nome else f"IBFC {i}"
         # Inscrições encerradas há mais de 6 meses: concurso antigo, não vale gastar IA.
+        prazo = re.search(r"Inscri[çc][õo]es de (\d{2}/\d{2}/\d{4}) a (\d{2}/\d{2}/\d{4})", texto)
         fim = re.search(r"Inscri[çc][õo]es de \d{2}/\d{2}/\d{4} a (\d{2})/(\d{2})/(\d{4})", texto)
         if fim and datetime.date(int(fim.group(3)), int(fim.group(2)), int(fim.group(1))) < datetime.date.today() - datetime.timedelta(days=180):
             itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": None, "antigo": True})
             continue
         pdfs = [(u.split("pdf=")[-1], t) for u, t in _links(h, pagina) if ".pdf" in u.lower()]
         itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs),
+                      "datas": _datas_da_pagina(*prazo.groups()) if prazo else {},
                       **({"antigo": True} if not _recente(h) else {})})
         time.sleep(0.5)
     return itens
 
 
+def _encerrado_ha_tempo(fim: str | None, dias: int = 180) -> bool:
+    """Inscrições (dd/mm/aaaa) encerradas há mais de `dias` dias: concurso antigo, não vale gastar IA."""
+    m = re.match(r"(\d{2})/(\d{2})/(\d{4})", fim or "")
+    try:
+        return bool(m) and datetime.date(int(m[3]), int(m[2]), int(m[1])) < datetime.date.today() - datetime.timedelta(days=dias)
+    except ValueError:
+        return False
+
+
+def _datas_da_pagina(inicio: str | None, fim: str | None) -> dict:
+    """Datas de inscrição que a própria banca informa na página (completam o que a IA não achar no PDF)."""
+    saida = {}
+    for campo, valor in (("inscricoes_inicio", inicio), ("inscricoes_fim", fim)):
+        m = re.match(r"(\d{2})/(\d{2})/(\d{4})", valor or "")
+        if m:
+            saida[campo] = f"{m[3]}-{m[2]}-{m[1]}"
+    return saida
+
+
+def fonte_aocp() -> list[dict]:
+    """Instituto AOCP: lista e publicações em JSON público. O servidor às vezes devolve 500; tenta de novo."""
+    api = "https://link.institutoaocp.org.br/api/concursos"
+
+    def ler(url):
+        for vez in range(3):
+            try:
+                return _pegar(url, json_=True)
+            except Exception:
+                if vez == 2:
+                    raise
+                time.sleep(3)
+
+    itens = []
+    for c in ler(api):
+        if c.get("status") not in ("SUBSCRIBE", "IN_PROGRESS"):
+            continue
+        item = {"chave": str(c["id"]), "titulo": c.get("nome") or str(c["id"]),
+                "pagina": f"https://www.institutoaocp.org.br/concursos/{c['id']}", "edital": None,
+                "datas": _datas_da_pagina(c.get("dataInicioInscricao"), c.get("dataInscricao"))}
+        if _encerrado_ha_tempo(c.get("dataInscricao")):
+            itens.append({**item, "antigo": True})
+            continue
+        try:
+            d = ler(f"{api}/{c['id']}")
+        except Exception:
+            continue
+        pubs = [(p.get("url") or "", p.get("nome") or "") for x in (d if isinstance(d, list) else [d]) for p in x.get("publicacoes") or []]
+        itens.append({**item, "edital": _escolher_edital([(u, t) for u, t in pubs if ".pdf" in u.lower()])})
+        time.sleep(0.5)
+    return itens
+
+
+def fonte_fundatec() -> list[dict]:
+    base = "https://www.fundatec.org.br/portal/concursos/"
+    nomes = {}
+    for lista in ("abertos", "proximos", "andamento"):
+        for u, t in _links(_pegar(f"{base}concursos_{lista}.php"), base):
+            m = re.search(r"index_concursos\.php\?concurso=(\d+)", u)
+            if m and t:
+                nomes.setdefault(m.group(1), t)
+    itens = []
+    for i, titulo in sorted(nomes.items(), key=lambda x: int(x[0])):
+        pagina = f"{base}index_concursos.php?concurso={i}"
+        try:
+            h = _pegar(pagina)
+        except Exception:
+            continue
+        texto = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", h)))
+        ini = re.search(r"In[íi]cio Inscri[çc][õo]es:\s*(\d{2}/\d{2}/\d{4})", texto)
+        fim = re.search(r"Fim Inscri[çc][õo]es:\s*(\d{2}/\d{2}/\d{4})", texto)
+        if fim and _encerrado_ha_tempo(fim.group(1)):
+            itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": None, "antigo": True})
+            continue
+        # O ?id= do link muda a cada visita: sem ele o endereço é fixo e não gera concurso repetido.
+        pdfs = [(u.split("?")[0], t) for u, t in _links(h, pagina) if ".pdf" in u.lower()]
+        itens.append({"chave": i, "titulo": titulo, "pagina": pagina, "edital": _escolher_edital(pdfs),
+                      "datas": _datas_da_pagina(ini and ini.group(1), fim and fim.group(1))})
+        time.sleep(0.5)
+    return itens
+
+
+def fonte_consulplan() -> list[dict]:
+    """Instituto Consulplan: a página lista abertos, em andamento e encerrados; só interessam os dois primeiros."""
+    base = "https://www.institutoconsulplan.org.br"
+    h = re.split(r"<h3[^>]*>\s*Encerrados", _pegar(base + "/Concursos"))[0]
+    itens, vistos = [], set()
+    for cartao in re.split(r'<div class="card custom-card', h)[1:]:
+        titulo = _titulo(cartao, "h5")
+        pagina = next((u for u, t in _links(cartao, base) if "Mais Informa" in t), None)
+        if not pagina or pagina in vistos:
+            continue
+        vistos.add(pagina)
+        try:
+            d = _pegar(pagina)
+        except Exception:
+            continue
+        pdfs = [(u, t) for u, t in _links(d, pagina) if u.lower().endswith(".pdf")]
+        itens.append({"chave": pagina.split("/", 3)[-1], "titulo": titulo or pagina, "pagina": pagina, "edital": _escolher_edital(pdfs),
+                      **({"antigo": True} if not _recente(d) else {})})
+        time.sleep(0.5)
+    return itens
+
+
+# Idecan e Vunesp ficam de fora: os sites bloqueiam leitura automática.
 FONTES = {"FCC": fonte_fcc, "FGV": fonte_fgv, "Cebraspe": fonte_cebraspe,
-          "Cesgranrio": fonte_cesgranrio, "Quadrix": fonte_quadrix, "IBFC": fonte_ibfc}
+          "Cesgranrio": fonte_cesgranrio, "Quadrix": fonte_quadrix, "IBFC": fonte_ibfc,
+          "Instituto AOCP": fonte_aocp, "Fundatec": fonte_fundatec, "Consulplan": fonte_consulplan}
 
 
 # ---------- Uma rodada ----------
@@ -355,6 +465,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
     cfg = config()
     inicio = datetime.datetime.now(FUSO)
     resumo = {"inicio": inicio.isoformat(), "fontes": {}, "novos": [], "antigos": 0, "erros": []}
+    datas_pagina, abertos = {}, set()
     # 1) Listas das bancas
     for nome, fn in FONTES.items():
         try:
@@ -363,6 +474,9 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
                 raise RuntimeError("nenhum concurso encontrado (a página pode ter mudado)")
             novos = 0
             for it in itens:
+                datas_pagina[(nome, it["chave"])] = it.get("datas") or {}
+                if it.get("aberto"):
+                    abertos.add((nome, it["chave"]))
                 r = consulta("""insert into concursos_vistos(fonte, chave, titulo, pagina, edital_url, estado)
                     values(%s,%s,%s,%s,%s,%s) on conflict (fonte, chave) do update
                       set edital_url = coalesce(concursos_vistos.edital_url, excluded.edital_url),
@@ -370,23 +484,32 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
                                         then 'novo' else concursos_vistos.estado end
                     returning (xmax = 0) as inserido""",
                              (nome, it["chave"], it["titulo"][:300], it["pagina"], it["edital"],
-                              "antigo" if it.get("antigo") else ("novo" if it["edital"] else "sem_edital")))
+                              "antigo" if it.get("antigo") or NAO_CONCURSO.search(it["titulo"]) else ("novo" if it["edital"] else "sem_edital")))
                 novos += 1 if r and r[0]["inserido"] else 0
             resumo["fontes"][nome] = {"lidos": len(itens), "novos": novos}
         except Exception as e:
             resumo["fontes"][nome] = {"erro": str(e)[:300]}
             resumo["erros"].append(f"{nome}: {e}")
-    # 2) Ler os editais pendentes (trabalhistas primeiro)
+    # 2) Ler os editais pendentes: trabalhistas, depois inscrição aberta, depois sem data conhecida, por fim encerrados
+    hoje = datetime.date.today().isoformat()
+    def ordem(p):
+        chave = (p["fonte"], p["chave"])
+        fim = datas_pagina.get(chave, {}).get("inscricoes_fim")
+        prazo = 0 if chave in abertos or (fim and fim >= hoje) else (2 if fim else 1)
+        # Entre os abertos, o que fecha antes vem primeiro.
+        return (0 if TRABALHISTA.search(p["titulo"] or "") else 1, prazo, fim if prazo == 0 and fim else "9999")
     pendentes = consulta("""select fonte, chave, titulo, edital_url from concursos_vistos
         where estado = 'novo' and edital_url is not null and tentativas < 3 order by visto_em""")
-    pendentes.sort(key=lambda p: 0 if TRABALHISTA.search(p["titulo"] or "") else 1)
-    for p in pendentes[: int(cfg.get("limite", 8))]:
+    pendentes.sort(key=ordem)
+    for p in pendentes[: int(cfg.get("limite", 5))]:
         if consulta("select id from concursos where edital_url = %s", (p["edital_url"],)):
             consulta("update concursos_vistos set estado = 'ja_cadastrado', atualizado_em = now() where fonte = %s and chave = %s returning chave",
                      (p["fonte"], p["chave"]))
             continue
         try:
             d = extrair(Edital(url=p["edital_url"]), robo=True)
+            for campo, valor in datas_pagina.get((p["fonte"], p["chave"]), {}).items():
+                d[campo] = d.get(campo) or valor
             if _antigo(d):
                 consulta("update concursos_vistos set estado = 'antigo', atualizado_em = now() where fonte = %s and chave = %s returning chave",
                          (p["fonte"], p["chave"]))
@@ -415,7 +538,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
             consulta("""update concursos_vistos set tentativas = tentativas + 1, erro = %s, atualizado_em = now(),
                         estado = case when tentativas + 1 >= 3 then 'erro' else estado end
                         where fonte = %s and chave = %s returning chave""", (str(detalhe)[:300], p["fonte"], p["chave"]))
-    resumo["pendentes"] = max(0, len(pendentes) - int(cfg.get("limite", 8)))
+    resumo["pendentes"] = max(0, len(pendentes) - int(cfg.get("limite", 5)))
     resumo["fim"] = datetime.datetime.now(FUSO).isoformat()
     _salvar_config({**cfg, "ultima": resumo})
     print(f"[robo] {len(resumo['novos'])} novos, {resumo['antigos']} antigos, erros: {resumo['erros']}", flush=True)
@@ -476,7 +599,7 @@ def iniciar():
 class ConfigRobo(BaseModel):
     ativo: bool = True
     hora: int = 3
-    limite: int = 8
+    limite: int = 5
 
 
 def _admin(request: Request):

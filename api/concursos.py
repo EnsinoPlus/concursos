@@ -5,6 +5,7 @@ para a IA (9router, variáveis ROUTER9_URL / ROUTER9_API_KEY / ROUTER9_MODELO) e
 preenchidos para a equipe conferir antes de publicar. Nada é publicado sem conferência.
 """
 import base64
+from collections import Counter
 import datetime
 import io
 import json
@@ -268,13 +269,43 @@ def _texto_do_edital(e: Edital) -> str:
     return "\n".join(p.partes)
 
 
+_MESES = "janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
+_DATA = re.compile(rf"\d{{1,2}}/\d{{1,2}}/(?:20)?\d{{2}}\b|\d{{1,2}}º?\s+de\s+(?:{_MESES})(?:\s+de\s+20\d{{2}})?", re.I)
+_PRAZO = re.compile(r"inscri[çc]|isen[çc]|prova|cronograma|per[íi]odo|prazo|taxa|cidade", re.I)
+
+_CARGO = re.compile(r"cargo|vagas|escolaridade|requisito|remunera|vencimento|sal[áa]rio|R\$|carga hor[áa]ria", re.I)
+
 def _recortar(texto: str, limite: int = 60000) -> str:
     texto = re.sub(r"[ \t]+", " ", texto)
     texto = re.sub(r"\n\s*\n+", "\n", texto)
     if len(texto) <= limite:
         return texto
-    # O começo traz órgão, cargos, vagas e salário; o fim costuma ter o cronograma (anexo).
-    return texto[: int(limite * 0.7)] + "\n[...]\n" + texto[-int(limite * 0.3):]
+    # O começo traz órgão e regras gerais. O cronograma e a tabela de cargos podem estar em qualquer lugar (muitas
+    # vezes em anexos), então metade do espaço vai para os trechos com mais datas e com cara de tabela de cargos.
+    inicio, tam = limite // 2, 1200
+    blocos = [texto[i:i + tam] for i in range(inicio, len(texto), tam)]
+    vezes = Counter(_DATA.findall(texto))   # data repetida em todo rodapé não conta
+    def nota_datas(b):
+        datas = {d for d in _DATA.findall(b) if vezes[d] <= 12}
+        return 3 * len(datas) + len({x.lower() for x in _PRAZO.findall(b)}) if datas else 0
+    def nota_cargos(b):
+        palavras = {x.lower() for x in _CARGO.findall(b)}
+        return len(palavras) if len(palavras) >= 3 else 0
+    quero = set()
+    for nota, seguintes in ((nota_datas, 0), (nota_cargos, 2)):   # a tabela de cargos continua nos trechos seguintes
+        cota = (limite - inicio) // 2 // tam
+        for i in sorted(range(len(blocos)), key=lambda i: -nota(blocos[i])):
+            if cota <= 0 or not nota(blocos[i]):
+                break
+            for k in range(i, min(i + 1 + seguintes, len(blocos))):
+                if k not in quero and cota > 0:
+                    quero.add(k)
+                    cota -= 1
+    saida, anterior = texto[:inicio], -1
+    for k in sorted(quero):
+        saida += ("" if k == anterior + 1 else "\n[...]\n") + blocos[k]
+        anterior = k
+    return saida
 
 
 _PEDIDO = """Você lê editais de concurso público brasileiro e extrai os dados para um site de estudos.
