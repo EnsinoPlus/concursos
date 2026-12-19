@@ -749,10 +749,10 @@ async function enviarReporte(ev) {
 function origemQuestao(q) {
   const o = q.origem || {};
   const partes = [o.banca, o.orgao, o.ano].filter(Boolean).map(esc);
-  if (!partes.length && q.fonte !== 'QAPI') return '';
+  if (!partes.length && q.fonte !== 'QAPI' && !q.topico) return '';
   return `<div class="text-xs text-slate-600 dark:text-slate-400 space-y-0.5">
     ${partes.length ? `<p><strong class="text-slate-800 dark:text-slate-200">${partes.join(' • ')}</strong>${o.cargo ? ` — ${esc(o.cargo)}` : ''}</p>` : ''}
-    ${o.assunto ? `<p>Assunto: ${esc(o.assunto)}</p>` : ''}
+    ${q.topico ? `<p>Tópico: ${esc(q.topico)}</p>` : o.assunto ? `<p>Assunto: ${esc(o.assunto)}</p>` : ''}
     ${q.fonte === 'QAPI' ? `<p class="text-[11px] text-slate-500">Questões fornecidas por QAPI</p>` : ''}
   </div>`;
 }

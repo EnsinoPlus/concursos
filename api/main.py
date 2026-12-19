@@ -188,7 +188,7 @@ def questoes(
         filtros.append("not (q.id = any(%s))")
         params.append(ids)
     where = ("where " + " and ".join(filtros)) if filtros else ""
-    campos = """q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem,
+    campos = """q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem, q.topico,
                 t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte,
                 exists(select 1 from reportes r where r.questao = q.id and r.status = 'aberto') as em_analise"""
     origem = """from questoes q join materias m on m.id = q.materia
@@ -215,7 +215,7 @@ def questoes(
     return {"total": total, "questoes": linhas}
 
 
-# ---------- FILTROS DO CADERNO (banca, órgão, ano, cargo, assunto, tipo) ----------
+# ---------- FILTROS DO CADERNO (tópico, banca, órgão, ano, cargo, tipo) ----------
 # Bancas e cargos vêm escritos de jeitos diferentes (CESPE e CEBRASPE, "Advogado(a)" e "Advogado"): o filtro junta.
 SQL_BANCA = """(case when coalesce(q.origem->>'banca', '') = '' then null
     when upper(q.origem->>'banca') in ('CESPE', 'CEBRASPE') or q.origem->>'banca' ilike 'cespe/%%' then 'Cebraspe'
@@ -244,7 +244,16 @@ def opcoes_de_filtro(request: Request, area: str):
     def contar(expr, ordem="n desc, v"):
         return consulta(f"select v, count(*)::int as n from (select {expr} as v {base}) x where v is not null group by v order by {ordem}", p)
     tipos = consulta(f"select {SQL_CERTO_ERRADO} as ce, count(*)::int as n {base} group by 1", p)
+    # Tópicos do edital: na ordem da matéria (como o aluno estuda), com a matéria junto.
+    tops = consulta(f"select q.materia as m, q.topico as v, count(*)::int as n {base} and q.topico is not null group by 1, 2", p)
+    da_area = (consulta("select materias from areas where id = %s", (area,)) or [{"materias": []}])[0]["materias"] or []
+    ordem = {x["id"]: ((da_area.index(x["id"]) if x["id"] in da_area else 100 + i), x["topicos"] or [])
+             for i, x in enumerate(consulta("select id, topicos from materias order by nome"))}
+    def posicao(t):
+        i, lista = ordem.get(t["m"], (999, []))
+        return (i, lista.index(t["v"]) if t["v"] in lista else 999)
     return {
+        "topicos": sorted(tops, key=posicao),
         "bancas": contar(SQL_BANCA), "orgaos": contar(SQL_ORGAO), "cargos": contar(SQL_CARGO),
         "assuntos": contar(SQL_ASSUNTO), "anos": contar(SQL_ANO, "v desc"),
         "tipos": {("ce" if t["ce"] else "me"): t["n"] for t in tipos},
@@ -258,6 +267,7 @@ class Busca(BaseModel):
     orgaos: list[str] = []
     cargos: list[str] = []
     assuntos: list[str] = []
+    topicos: list[str] = []
     ano_de: int | None = None
     ano_ate: int | None = None
     tipo: str | None = None              # "ce" (certo ou errado) ou "me" (múltipla escolha)
@@ -274,7 +284,8 @@ def buscar_questoes(corpo: Busca, request: Request):
     exigir_acesso(request)
     filtros, params = [SQL_AREA], [corpo.area, corpo.area]
     for expr, valores in ((("q.materia"), corpo.materias), (SQL_BANCA, corpo.bancas), (SQL_ORGAO, corpo.orgaos),
-                          (SQL_CARGO, corpo.cargos), (SQL_ASSUNTO, corpo.assuntos)):
+                          (SQL_CARGO, corpo.cargos), (SQL_ASSUNTO, corpo.assuntos),
+                          ("q.topico", corpo.topicos)):
         if valores:
             filtros.append(f"{expr} = any(%s)")
             params.append(valores[:300])
@@ -295,7 +306,7 @@ def buscar_questoes(corpo: Busca, request: Request):
     where = " and ".join(filtros)
     origem = """from questoes q join materias m on m.id = q.materia
                 left join textos_base t on t.codigo = q.texto"""
-    campos = """q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem,
+    campos = """q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem, q.topico,
                 t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte,
                 exists(select 1 from reportes r where r.questao = q.id and r.status = 'aberto') as em_analise"""
     limite = max(1, min(corpo.limite, 100))
@@ -355,7 +366,7 @@ def pacote_de_questoes(corpo: Pacote, request: Request):
         filtros.append("q.id = any(%s)")
         params.append(corpo.somente[:5000])
     linhas = consulta(
-        f"""select q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem,
+        f"""select q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem, q.topico,
                    trim(q.correta) as correta, case when q.fonte = 'QAPI' then '' else coalesce(q.comentario, '') end as comentario,
                    t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte
             from questoes q join materias m on m.id = q.materia left join textos_base t on t.codigo = q.texto

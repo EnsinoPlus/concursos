@@ -73,7 +73,7 @@ def buscar(request: Request, q: str = Query("", max_length=120), area: str | Non
     if not ids:
         return {"total": 0, "questoes": []}
     linhas = consulta(
-        """select q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem,
+        """select q.id, q.materia, m.nome as materia_nome, q.enunciado, q.alternativas, q.fonte, q.origem, q.topico,
                   t.titulo as texto_titulo, t.texto as texto_base, t.fonte as texto_fonte,
                   exists(select 1 from reportes r where r.questao = q.id and r.status = 'aberto') as em_analise
            from questoes q join materias m on m.id = q.materia left join textos_base t on t.codigo = q.texto

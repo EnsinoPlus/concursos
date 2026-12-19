@@ -443,6 +443,12 @@ def editar_materia(mid: str, m: MateriaDados, request: Request):
     if not m.nome.strip():
         raise HTTPException(400, "Informe o nome da matéria")
     consulta("update materias set nome=%s, topicos=%s where id=%s returning id", (m.nome.strip(), Jsonb(tops), mid))
+    # questões seguem o tópico renomeado (mesma posição); tópico apagado deixa a questão sem tópico
+    velhos = antes[0]["topicos"] or []
+    for i, t in enumerate(velhos):
+        if t not in tops:
+            troca = tops[i] if i < len(tops) and tops[i] not in velhos else None
+            consulta("update questoes set topico=%s where materia=%s and topico=%s returning id", (troca, mid, t))
     if m.comum is not None:
         consulta("update materias set comum=%s where id=%s returning id", (m.comum, mid))
     registrar(adm, "editar_materia", mid, {"antes": antes[0]})
