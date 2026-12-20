@@ -3,16 +3,22 @@
 // (servidor: api/acompanhar.py). "Meus concursos" aparece na tela inicial. Carregue depois de concursos.js.
 // =====================================================================
 const acomp = { ids: null, emails: false, salvando: 0, falha: '' };
-// Link do e-mail (?concurso=12): guarda o número, limpa o endereço e abre o concurso depois que o site carregar.
+// Link do e-mail (?concurso=12): guarda o número, limpa o endereço e abre o concurso assim que der (conteúdo carregado
+// e área conhecida, que pode chegar só depois do login). Sem número válido, ou concurso que saiu do site: abre a lista.
 let concursoDoLink = (() => {
-  const u = new URL(location.href), id = +u.searchParams.get('concurso') || 0;
+  const u = new URL(location.href), id = u.searchParams.has('concurso') ? +u.searchParams.get('concurso') || 0 : null;
   if (u.searchParams.has('concurso')) { u.searchParams.delete('concurso'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
   return id;
 })();
 
+function destinoDoLink(modulo) {   // chamada por abrir(), em app.js
+  if (concursoDoLink === null || !area()) return modulo;
+  conc.aberto = concursoDoLink || null; conc.filtro = 'todos'; concursoDoLink = null;
+  return 'concursos';
+}
+
 async function iniciarAcompanhar() {
-  if (concursoDoLink && estado.areaId) { const id = concursoDoLink; concursoDoLink = 0; conc.aberto = id; abrir('concursos'); }
-  if (!tokenAtual || (typeof semAcesso === 'function' && semAcesso())) return;
+  if (!tokenAtual) return;   // quem está com o teste encerrado também carrega: continua recebendo avisos e precisa poder parar
   const dono = tokenAtual;
   try {
     const r = await pegar('/acompanhar');

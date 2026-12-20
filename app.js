@@ -253,6 +253,7 @@ setInterval(mostrarFaixaAcesso, 60000);
 // ---------- NAVEGAÇÃO ----------
 function abrir(modulo, rolarParaAreas) {
   if (estadoConteudo !== 'ok') { telaConteudo(); return; }
+  if (typeof destinoDoLink === 'function') modulo = destinoDoLink(modulo);
   if (semAcesso() && !['inicio', 'perfil', 'planos', 'desempenho', 'concursos'].includes(modulo)) modulo = 'planos';
   if (modulo !== 'inicio' && modulo !== 'perfil' && modulo !== 'planos' && !area()) { modulo = 'inicio'; rolarParaAreas = true; }
   // Só volta ao topo quando troca de tela. Marcar, riscar, confirmar etc. redesenham a mesma tela e mantêm a posição.
