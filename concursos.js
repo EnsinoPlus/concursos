@@ -35,10 +35,13 @@ function etiquetaTipo(c) {
   const t = { residencia: 'Residência', temporario: 'Vaga temporária' }[c.tipo];
   return t ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200">${t}</span>` : '';
 }
+// Concurso nacional vale para qualquer estado escolhido.
+const ehNacional = c => /^(nacional|br|brasil)$/i.test((c.uf || '').trim());
+const nomeUf = c => ehNacional(c) ? 'Nacional' : c.uf || '';
 function listaFiltradaConc(todasAreas = conc.todasAreas, filtro = conc.filtro) {
   let l = conc.lista || [];
   if (!todasAreas && estado.areaId) l = l.filter(c => !c.areas.length || c.areas.includes(estado.areaId));
-  if (conc.uf) l = l.filter(c => (c.uf || '').toUpperCase() === conc.uf);
+  if (conc.uf) l = l.filter(c => ehNacional(c) || (c.uf || '').toUpperCase() === conc.uf);
   const grupo = { abertos: ['aberto', 'suspenso'], previstos: ['previsto', 'em_breve'], encerrados: ['encerrado', 'realizado', 'cancelado'] }[filtro];
   if (grupo) l = l.filter(c => grupo.includes(c.situacao));
   // Os da área do aluno primeiro; depois, concursos antes de residência e vaga temporária; depois, quem fecha inscrição ou faz prova antes.
@@ -65,7 +68,7 @@ function renderConcursos() {
   const pn = document.getElementById('painel');
   if (conc.aberto && conc.lista) { const c = conc.lista.find(x => x.id === conc.aberto); if (c) { pn.innerHTML = paginaConcurso(c); icones(); return; } conc.aberto = null; }
   const chip = (sel, texto, acao) => `<button onclick="${acao}" class="toque px-3 py-1.5 rounded-full text-xs font-bold border ${sel ? 'border-indigo-600 bg-indigo-600 text-white dark:border-yellow-300 dark:bg-yellow-300 dark:text-indigo-950' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'}">${texto}</button>`;
-  const a = area(), ufs = [...new Set((conc.lista || []).map(c => (c.uf || '').toUpperCase()).filter(Boolean))].sort();
+  const a = area(), ufs = (conc.lista || []).some(ehNacional) ? [...UFS].sort() : [...new Set((conc.lista || []).map(c => (c.uf || '').toUpperCase()).filter(Boolean))].sort();
   const topo = `${cabecalhoModulo('Concursos', 'Concursos abertos e previstos', 'Datas, vagas, salários e cidades de prova, tirados do edital oficial.')}
     <div class="flex flex-wrap gap-2">${FILTROS_CONC.map(([v, t]) => chip(conc.filtro === v, t, `filtrarConcursos('filtro', '${v}')`)).join('')}</div>
     <div class="grid sm:grid-cols-2 gap-3">
@@ -123,7 +126,7 @@ function cartaoConcurso(c) {
   ].join('');
   return `<button onclick="abrirConcurso(${c.id})" class="toque w-full text-left p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-yellow-300">
     <span class="flex items-start justify-between gap-3"><span class="min-w-0"><strong class="block text-sm text-slate-900 dark:text-white">${esc(c.orgao)}</strong>
-      <span class="block text-xs text-slate-600 dark:text-slate-400 mt-0.5">${[c.banca, c.uf, cargos, vagas ? vagas + ' vagas' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
+      <span class="block text-xs text-slate-600 dark:text-slate-400 mt-0.5">${[c.banca, nomeUf(c), cargos, vagas ? vagas + ' vagas' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
       <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 text-slate-400 mt-0.5"></i></span>
     <span class="flex flex-wrap gap-1.5 mt-2">${marcas}</span></button>`;
 }
@@ -142,7 +145,7 @@ function paginaConcurso(c) {
   const temQuestoes = c.banca && estado.areaId;
   const atalho = (ic, txt, acao) => `<button onclick="${acao}" class="toque w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-yellow-300 text-left text-sm font-semibold"><i data-lucide="${ic}" class="w-5 h-5 text-indigo-600 dark:text-yellow-300"></i>${txt}</button>`;
   return `<div class="${CARTAO} space-y-5">
-    ${cabecalhoModulo('Concurso', esc(c.orgao), [c.banca ? 'Banca ' + esc(c.banca) : '', esc(c.uf || '')].filter(Boolean).join(' · '))}
+    ${cabecalhoModulo('Concurso', esc(c.orgao), [c.banca ? 'Banca ' + esc(c.banca) : '', esc(nomeUf(c))].filter(Boolean).join(' · '))}
     <button onclick="abrirConcurso(null)" class="${BOTAO2}"><i data-lucide="arrow-left" class="w-4 h-4"></i> Todos os concursos</button>
     <div class="flex flex-wrap gap-1.5">${etiquetaConc(c)}${etiquetaTipo(c)}</div>
     ${quadroMudancas(c)}
