@@ -87,9 +87,9 @@ const MODULOS = [
 
 // ---------- MENUS (topo no computador, barra embaixo no celular) ----------
 const MENUS = [
-  { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'baixadas', 'redacao'] },
-  { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['concursos', 'cronograma', 'edital', 'recursos'] },
-  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['desempenho', 'mapa', 'pegadinhas'] }
+  { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'redacao', 'baixadas', 'pegadinhas'] },
+  { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['cronograma', 'edital', 'mapa'] },
+  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['concursos', 'desempenho', 'recursos'] }
 ];
 const MAIS_USADAS = ['questoes', 'flashcards', 'edital', 'desempenho'];
 function moduloPorId(id) { return MODULOS.find(m => m.id === id); }
@@ -426,12 +426,13 @@ function renderInicio() {
     : { titulo: 'Comece pelo Caderno de Questões', texto: 'Resolva a primeira questão e acompanhe aqui o seu progresso.', botao: 'Começar', modulo: 'questoes' };
 
   document.getElementById('painel').innerHTML = `
-    <div class="grid lg:grid-cols-2 gap-6 items-start">
+    ${typeof blocoBuscaInicio === 'function' ? blocoBuscaInicio() : ''}
+    <div class="grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] gap-x-6 gap-y-5 items-start">
     <div class="space-y-4 min-w-0">
     <div class="rounded-2xl p-5 sm:p-8 relative overflow-hidden bg-indigo-600 dark:bg-indigo-700 text-white shadow-xl shadow-indigo-600/25">
       <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/25 blur-2xl"></div>
       <p class="relative text-xs font-semibold text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300"></span>${data}</p>
-      <h1 class="relative text-2xl sm:text-3xl font-extrabold tracking-tight mt-3">${saudacao()}${nome ? `, ${esc(nome)}` : ''}!</h1>
+      <h2 class="relative text-2xl sm:text-3xl font-extrabold tracking-tight mt-3">${saudacao()}!</h2>
       <p class="relative text-sm text-indigo-100 mt-1">Área ${esc(a.nome)} · ${totalArea.toLocaleString('pt-BR')} questões para treinar</p>
       <button onclick="trocarArea()" class="md:hidden relative mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-white/15 active:bg-white/25"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Trocar de área<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
       <div class="numeros-resumo relative grid grid-cols-4 gap-2 sm:gap-4 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-white/20">
@@ -445,7 +446,11 @@ function renderInicio() {
     ${baixarENovidade()}
     ${typeof blocoMeusConcursos === 'function' ? blocoMeusConcursos() : ''}
     </div>
-    <div class="space-y-4 min-w-0">
+    <div class="space-y-5 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+    ${typeof blocoNovidades === 'function' ? blocoNovidades() : ''}
+    ${typeof blocoPrimeirosPassos === 'function' && !semAcesso() ? blocoPrimeirosPassos() : ''}
+    </div>
+    <div class="min-w-0 ${semAcesso() ? 'max-lg:order-first' : ''}">
     ${typeof blocoEstudoDeHoje === 'function' ? blocoEstudoDeHoje() : `<div class="rounded-2xl p-5 bg-yellow-400 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-yellow-500/20">
       <div class="min-w-0">
         <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800">${p.total ? 'Continue de onde parou' : 'Primeiro passo'}</p>

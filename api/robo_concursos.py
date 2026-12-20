@@ -406,6 +406,24 @@ FONTES = {"FCC": fonte_fcc, "FGV": fonte_fgv, "Cebraspe": fonte_cebraspe,
           "Instituto AOCP": fonte_aocp, "Fundatec": fonte_fundatec, "Consulplan": fonte_consulplan}
 
 
+# Bancas em que os documentos estão no HTML da própria página do concurso.
+PAGINA_SIMPLES = ("FCC", "FGV", "Quadrix", "IBFC", "Fundatec", "Consulplan")
+
+
+def _completar_documentos(documentos: dict, fontes: dict):
+    """Concurso publicado que não está mais (ou ainda) na lista da banca: lê a página dele direto, para não perder mudanças."""
+    for c in retificacoes._acompanhados():
+        par = (c["fonte"], c["chave"])
+        if par in documentos or c["fonte"] not in PAGINA_SIMPLES or "erro" in fontes.get(c["fonte"], {"erro": 1}) or not c["pagina"]:
+            continue
+        try:
+            documentos[par] = [(re.split(r"(?:file|pdf)=(?=http)", u)[-1].split("?")[0] if c["fonte"] != "Quadrix" else u, t)
+                               for u, t in _links(_pegar(c["pagina"]), c["pagina"]) if ".pdf" in u.lower()]
+            time.sleep(0.5)
+        except Exception as e:
+            print(f"[robo] página do concurso {c['id']}: {str(e)[:150]}", flush=True)
+
+
 # ---------- Uma rodada ----------
 def _antigo(d: dict) -> bool:
     hoje = datetime.date.today()
@@ -501,6 +519,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
     limite = int(cfg.get("limite", 5))
     resumo["retificacoes"] = []
     try:
+        _completar_documentos(documentos, resumo["fontes"])
         retificacoes.registrar(documentos)
         lidas = retificacoes.ler_pendentes(limite, TRABALHISTA)
         resumo["retificacoes"] = lidas["itens"]

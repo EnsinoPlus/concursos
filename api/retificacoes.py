@@ -98,7 +98,7 @@ def _data_do_titulo(t: str):
 # ---------- 1) Achar ----------
 def _acompanhados() -> list[dict]:
     """Concursos publicados com prova por vir, ligados à página da banca pelo cadastro do robô ou pelo link do edital."""
-    return consulta("""select distinct c.id, c.edital_url, v.fonte, v.chave from concursos c
+    return consulta("""select distinct c.id, c.edital_url, v.fonte, v.chave, v.pagina from concursos c
         join concursos_vistos v on v.concurso_id = c.id
           or (c.edital_url <> '' and split_part(v.edital_url, '?', 1) = split_part(c.edital_url, '?', 1))
         where c.publicado and (c.prova_data >= current_date

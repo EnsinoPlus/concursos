@@ -45,7 +45,7 @@ function abrirBusca() {
   fundo.innerHTML = `<div role="dialog" aria-label="Buscar" class="w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[75vh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
     <div class="flex items-center gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
       <i data-lucide="search" class="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
-      <input id="busca-campo" type="search" autocomplete="off" placeholder="Buscar questões, tópicos, flashcards, ferramentas..." value="${esc(busca.termo)}"
+      <input id="busca-campo" type="search" autocomplete="off" placeholder="Buscar questões, concursos, tópicos, flashcards..." value="${esc(busca.termo)}"
         oninput="digitarBusca(this.value)" class="flex-1 min-w-0 bg-transparent outline-none text-base py-1 text-slate-900 dark:text-white placeholder:text-slate-500">
       <button onclick="fecharBusca()" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Fechar</button>
     </div>
@@ -112,6 +112,11 @@ function desenharBusca() {
     .map(m => `<button onclick="irBuscaModulo('${m.id}')" class="${ITEM_BUSCA} flex items-center gap-3">
       <i data-lucide="${m.icone}" class="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
       <span class="min-w-0"><strong class="block text-sm text-slate-900 dark:text-white">${realcar(m.nome, palavras)}</strong><span class="block text-xs text-slate-600 dark:text-slate-400 truncate">${esc(m.desc)}</span></span></button>`);
+  // Concursos publicados: órgão, banca ou estado
+  const itensConcursos = ((typeof conc !== 'undefined' && conc.lista) || []).filter(c => casaBusca(`${c.orgao} ${c.banca} ${c.uf}`, palavras)).slice(0, 4)
+    .map(c => `<button onclick="irBuscaConcurso(${c.id})" class="${ITEM_BUSCA}">
+      <strong class="block text-sm text-slate-900 dark:text-white">${realcar(c.orgao, palavras)}</strong>
+      <span class="text-xs text-slate-600 dark:text-slate-400">${c.banca ? `Banca ${realcar(c.banca, palavras)}` : 'Concurso'}${c.inscricoes_fim ? ` · inscrições até ${dataConc(c.inscricoes_fim)}` : ''}</span></button>`);
   // Matérias e tópicos do edital da área
   const mats = temArea ? materiasDaArea() : [];
   const materias = mats.filter(m => MATERIAS[m] && casaBusca(MATERIAS[m].nome, palavras)).slice(0, 4)
@@ -144,6 +149,7 @@ function desenharBusca() {
       <span class="block text-sm text-slate-800 dark:text-slate-200">${realcar(trechoBusca(q.enunciado, palavras), palavras)}</span></button>`);
   const tituloQ = `Questões${busca.total ? ` (${busca.total})` : ''}`;
   const html = [
+    grupoBusca('Concursos', 'megaphone', itensConcursos),
     grupoBusca('Ferramentas', 'compass', ferramentas),
     grupoBusca('Matérias', 'book-open', materias),
     grupoBusca(`Tópicos do edital${topicos.length > 6 ? ` (${topicos.length})` : ''}`, 'list-checks', itensTopicos),
@@ -156,7 +162,30 @@ function desenharBusca() {
 function exemploBusca(t) { const c = document.getElementById('busca-campo'); if (c) { c.value = t; c.focus(); } digitarBusca(t); }
 function alternarCardBusca(i) { busca.cardAberto = busca.cardAberto === i ? null : i; desenharBusca(); }
 
+// ---------- busca grande da tela inicial ----------
+// O campo abre a busca geral; os atalhos são as duas matérias com mais questões da área, Português e bancas.
+function blocoBuscaInicio() {
+  const mats = materiasDaArea().filter(m => MATERIAS[m] && totalDaMateria(m)).sort((a, b) => totalDaMateria(b) - totalDaMateria(a));
+  const escolhidas = [...new Set([mats[0], mats.includes('portugues') ? 'portugues' : mats[1]].filter(Boolean))];
+  const chip = (texto, acao) => `<button onclick="${acao}" class="toque shrink-0 whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-semibold bg-white dark:bg-slate-900 text-indigo-900 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:border-indigo-600 dark:hover:border-yellow-300">${texto}</button>`;
+  const nome = primeiroNome();
+  return `<section class="pt-1">
+    <h1 class="text-[21px] sm:text-4xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-white">${nome ? `${esc(nome)}, o` : 'O'} que vamos estudar hoje?</h1>
+    <button onclick="abrirBusca()" class="mt-4 sm:mt-5 w-full max-w-[820px] flex items-center gap-3 p-1.5 pl-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-indigo-600 dark:hover:border-yellow-300 text-left">
+      <i data-lucide="search" class="w-5 h-5 shrink-0 text-slate-900 dark:text-slate-200"></i>
+      <span class="flex-1 min-w-0 truncate text-sm sm:text-base text-slate-500 dark:text-slate-400">Matéria, banca ou concurso</span>
+      <span class="shrink-0 px-4 sm:px-6 py-2.5 rounded-xl bg-yellow-400 text-indigo-950 font-extrabold text-sm sm:text-base">Buscar</span>
+    </button>
+    <div class="mt-3.5 flex gap-2 overflow-x-auto max-sm:-mr-4 max-sm:pr-4 sm:flex-wrap sem-barra">
+      ${escolhidas.map(m => chip(esc(MATERIAS[m].nome), `irBuscaMateria('${m}')`)).join('')}
+      ${['FCC', 'FGV'].map(b => chip(b, `aplicarFiltrosCaderno({ bancas: ['${b}'] }, null)`)).join('')}
+      ${estado.areaId === 'trabalhista' ? chip('TRT', "abrirBusca(); exemploBusca('TRT')") : ''}
+    </div>
+  </section>`;
+}
+
 // ---------- para onde cada resultado leva ----------
+function irBuscaConcurso(id) { fecharBusca(); conc.aberto = id; abrir('concursos'); }
 function irBuscaModulo(id) {
   fecharBusca();
   if (id === 'area') trocarArea(); else abrir(id);

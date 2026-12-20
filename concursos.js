@@ -22,6 +22,47 @@ async function carregarConcursos() {
   try { conc.lista = (await pegar('/concursos')).concursos || []; } catch (e) { conc.erro = true; conc.lista = null; }
   conc.carregando = false;
   if (estado.modulo === 'concursos') renderConcursos();
+  atualizarNovidades();
+}
+
+// ---------- Novidades dos concursos (tela inicial) ----------
+// Quem está com inscrição aberta ou por abrir: primeiro os da área do aluno, depois o prazo mais perto.
+function novidadesConcursos() {
+  const daArea = c => estado.areaId && c.areas.includes(estado.areaId);
+  return (conc.lista || []).map(c => {
+    const ini = diasAte(c.inscricoes_inicio), fim = diasAte(c.inscricoes_fim), abre = ini !== null && ini > 0;
+    return { c, abre, dias: abre ? ini : fim, daArea: !!daArea(c) };
+  }).filter(x => ['aberto', 'em_breve'].includes(x.c.situacao) && x.dias !== null && x.dias >= 0)
+    .sort((a, b) => b.daArea - a.daArea || a.dias - b.dias);
+}
+function htmlNovidades() {
+  if (conc.erro) return `<p class="text-sm text-slate-600 dark:text-slate-400">Não foi possível carregar os concursos agora.</p><button onclick="carregarConcursos(); atualizarNovidades()" class="${BOTAO2} mt-3">Tentar de novo</button>`;
+  if (!conc.lista) return '<p class="text-sm text-slate-500 flex items-center gap-2 py-4"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando os concursos...</p>';
+  const l = novidadesConcursos();
+  if (!l.length) return '<p class="text-sm text-slate-600 dark:text-slate-400 py-2">Nenhuma inscrição aberta ou marcada agora. Toque em "Ver todos" para consultar os outros concursos.</p>';
+  const linha = ({ c, abre, dias, daArea }) => {
+    const cor = abre ? (dias <= 3 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-100')
+      : dias <= 2 ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200' : dias <= 7 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200';
+    const quadro = dias === 0 ? '<span>termina</span><b class="text-base font-extrabold leading-tight">hoje</b>'
+      : `<span>${abre ? 'abre em' : dias === 1 ? 'falta' : 'faltam'}</span><b class="text-2xl font-extrabold leading-none">${dias}</b><span>${dias === 1 ? 'dia' : 'dias'}</span>`;
+    return `<button onclick="conc.aberto = ${c.id}; abrir('concursos')" class="toque w-full py-3 flex items-center gap-3.5 text-left group">
+      <span class="w-16 shrink-0 rounded-xl py-1.5 flex flex-col items-center text-[11px] font-semibold leading-tight ${cor}">${quadro}</span>
+      <span class="min-w-0"><strong class="block text-[15px] leading-snug text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-yellow-300 break-words">${esc(c.orgao)}</strong>
+      <span class="block text-xs text-slate-600 dark:text-slate-400 mt-0.5">${daArea ? '<span class="font-bold text-indigo-600 dark:text-yellow-300">Da sua área</span> · ' : ''}${abre ? `Inscrições de ${dataConc(c.inscricoes_inicio).slice(0, 5)} a ${dataConc(c.inscricoes_fim).slice(0, 5)}` : `Inscrições até ${dataConc(c.inscricoes_fim).slice(0, 5)}`}</span>
+      ${seloMudanca(c) ? `<span class="block mt-1">${seloMudanca(c)}</span>` : ''}</span></button>`;
+  };
+  return `<div class="divide-y divide-slate-200 dark:divide-slate-800">${l.slice(0, 5).map(linha).join('')}</div>`;
+}
+function atualizarNovidades() { const el = document.getElementById('novidades-concursos'); if (el) { el.innerHTML = htmlNovidades(); icones(); } }
+function blocoNovidades() {
+  if (!conc.lista && !conc.carregando && !conc.erro) setTimeout(() => { if (!conc.lista && !conc.carregando) carregarConcursos(); }, 0);
+  return `<section class="${CARTAO}">
+    <div class="flex items-center justify-between gap-3 mb-2">
+      <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Novidades dos concursos</h2>
+      <button onclick="conc.aberto = null; conc.filtro = 'todos'; conc.todasAreas = true; abrir('concursos')" class="toque shrink-0 text-sm font-bold text-indigo-600 dark:text-yellow-300">Ver todos</button>
+    </div>
+    <div id="novidades-concursos">${htmlNovidades()}</div>
+  </section>`;
 }
 function dataConc(d) { return d ? d.slice(0, 10).split('-').reverse().join('/') : ''; }
 function diasAte(d) { return d ? Math.round((new Date(d.slice(0, 10) + 'T12:00:00') - new Date(hoje() + 'T12:00:00')) / 864e5) : null; }

@@ -55,3 +55,6 @@ html:not(.dark) .shadow-sm { box-shadow: 0 1px 2px rgba(15, 26, 69, .08), 0 6px 
 /* modo claro confortável para estudar: nada de branco puro, que cansa a vista */
 html:not(.dark) .bg-white, html:not(.dark) .bg-white\/90, html:not(.dark) .bg-white\/70 { background-color: #eef1f7; }
 html:not(.dark) body { color: #111a36; }
+/* Fileira de atalhos que rola de lado no celular, sem barra aparecendo. */
+.sem-barra { scrollbar-width: none; }
+.sem-barra::-webkit-scrollbar { display: none; }

@@ -98,8 +98,7 @@ function tarefasDeHoje() {
 function blocoEstudoDeHoje() {
   if (!area()) return '';
   if (typeof semAcesso === 'function' && semAcesso()) return blocoAcessoEncerrado();
-  const passos = blocoPrimeirosPassos();
-  return passos ? `<div class="space-y-5">${passos}${blocoEstudoDeHojeTarefas()}</div>` : blocoEstudoDeHojeTarefas();
+  return blocoEstudoDeHojeTarefas();
 }
 
 // Teste grátis terminou: em vez das tarefas (que levariam aos planos de qualquer jeito), um aviso direto.
@@ -131,7 +130,7 @@ function blocoPrimeirosPassos() {
       ${passo(1, true, 'Escolher a área', `Você escolheu ${esc(area().nome)}. Dá para trocar no topo da página.`)}
       ${passo(2, false, 'Montar seu cronograma (1 minuto)', 'Diga a data da prova, as horas por dia e os dias da semana. O site distribui as matérias.',
         `<button onclick="abrir('cronograma')" class="toque mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-xs font-extrabold"><i data-lucide="calendar-days" class="w-4 h-4"></i> Montar meu cronograma</button>`)}
-      ${passo(3, false, 'Fazer o estudo de hoje', 'Logo abaixo: flashcards, questões e um tópico do edital. Sem cronograma, o site sugere pela matéria menos treinada.')}
+      ${passo(3, false, 'Fazer o estudo de hoje', 'No quadro Estudo de hoje: flashcards, questões e um tópico do edital. Sem cronograma, o site sugere pela matéria menos treinada.')}
     </ol>
   </div>`;
 }
