@@ -77,9 +77,32 @@ def _situacao(c: dict) -> str:
     return "previsto" if c.get("previsto") or not c.get("inscricoes_fim") else "encerrado"
 
 
+_RESIDENCIA = re.compile(r"resid[êe]ncia (m[ée]dica|multi|em [áa]rea|t[ée]cnic|profissional|jur[íi]dica)|programas? de resid[êe]ncia", re.I)
+_TEMPORARIO = re.compile(r"simplificad[oa]s?\b|tempor[áa]ri[oa]s?\b|aprendiz|est[áa]gio(?! (?:probat|de forma))|estagi[áa]rio|prazo determinado", re.I)
+
+
+def tipo_da_selecao(texto: str) -> str:
+    """'concurso' (cargo efetivo ou emprego público), 'residencia' ou 'temporario', pelo começo do edital."""
+    t = re.sub(r"\s+", " ", texto or "")
+    if re.search(r"concurso p[úu]blico", t[:2500], re.I):
+        return "concurso"
+    if _RESIDENCIA.search(t[:1500]):
+        return "residencia"
+    return "temporario" if _TEMPORARIO.search(t[:6000]) else "concurso"
+
+
+def _tipo_do_cadastro(c: dict) -> str:
+    """Etiqueta do site, pelo que já está escrito no cadastro (não há coluna própria)."""
+    t = f"{c.get('orgao') or ''}. {c.get('resumo') or ''}"
+    if re.search(r"\befetiv[oa]s?\b|concurso p[úu]blico", t, re.I):
+        return "concurso"
+    return "residencia" if _RESIDENCIA.search(t) else "temporario" if _TEMPORARIO.search(t) else "concurso"
+
+
 def _saida(c: dict) -> dict:
     d = {k: (v.isoformat() if isinstance(v, (datetime.date, datetime.datetime)) else v) for k, v in c.items()}
     d["situacao"] = _situacao(c)
+    d["tipo"] = _tipo_do_cadastro(c)
     return d
 
 
@@ -260,6 +283,17 @@ def _texto_do_pdf(dados: bytes) -> str:
         raise HTTPException(400, f"Não foi possível ler o PDF: {e}")
 
 
+def comeco_do_edital(url: str) -> str:
+    """Só as primeiras páginas: rápido (2 a 4 s) e sem IA. Serve para saber que tipo de seleção é."""
+    from pypdf import PdfReader
+    dados, _ = _baixar(url)
+    if dados[:5] != b"%PDF-":
+        p = _SoTexto()
+        p.feed(dados.decode("utf-8", errors="ignore"))
+        return "\n".join(p.partes)[:15000]
+    return "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(dados)).pages[:4])
+
+
 def _texto_do_edital(e: Edital) -> str:
     if e.pdf_base64:
         try:
@@ -283,6 +317,10 @@ _PRAZO = re.compile(r"inscri[çc]|isen[çc]|prova|cronograma|per[íi]odo|prazo|t
 
 _CARGO = re.compile(r"cargo|vagas|escolaridade|requisito|remunera|vencimento|sal[áa]rio|R\$|carga hor[áa]ria", re.I)
 
+# Título do anexo com a tabela de cargos (em maiúsculas; no sumário ele vem seguido de outro anexo).
+_QUADRO = re.compile(r"(?:QUADRO|TABELA|DEMONSTRATIVO)[^\n]{0,40}(?:CARGOS|VAGAS|EMPREGOS)(?![^\n]{0,40};)")
+
+
 def _recortar(texto: str, limite: int = 60000) -> str:
     texto = re.sub(r"[ \t]+", " ", texto)
     texto = re.sub(r"\n\s*\n+", "\n", texto)
@@ -300,8 +338,11 @@ def _recortar(texto: str, limite: int = 60000) -> str:
         palavras = {x.lower() for x in _CARGO.findall(b)}
         return len(palavras) if len(palavras) >= 3 else 0
     quero = set()
-    for nota, seguintes in ((nota_datas, 0), (nota_cargos, 2)):   # a tabela de cargos continua nos trechos seguintes
-        cota = (limite - inicio) // 2 // tam
+    def nota_quadro(b):
+        return 1 if _QUADRO.search(b) and nota_cargos(b) else 0
+    # A tabela de cargos continua nos trechos seguintes; a do anexo, por mais tempo.
+    for nota, seguintes in ((nota_datas, 0), (nota_quadro, 7), (nota_cargos, 2)):
+        cota = (limite - inicio) // (3 if nota is not nota_datas else 2) // tam
         for i in sorted(range(len(blocos)), key=lambda i: -nota(blocos[i])):
             if cota <= 0 or not nota(blocos[i]):
                 break
@@ -328,8 +369,9 @@ Responda SOMENTE com um objeto JSON, sem texto antes ou depois, com estas chaves
  "taxa": "valor(es) da taxa de inscrição (ex.: R$ 75,00 (médio) e R$ 90,00 (superior))",
  "cidades": "cidades onde haverá prova, separadas por vírgula",
  "cargos": [{"nome": "cargo e área/especialidade", "escolaridade": "Médio/Superior/...", "vagas": "número de vagas imediatas (e CR se houver)", "salario": "remuneração inicial, ex.: R$ 9.052,00"}],
- "resumo": "2 a 3 frases simples sobre o concurso, para o aluno"}
-Regras: use só o que está no texto; se não achar um dado, use null ou "". Não invente datas nem valores.
+ "resumo": "2 a 3 frases simples sobre o concurso, para o aluno. Diga na primeira se as vagas são efetivas, de emprego público, temporárias (processo seletivo simplificado) ou de programa de residência"}
+Regras: liste TODOS os cargos do quadro de cargos. O resumo fala só do concurso: nunca comente o texto que você recebeu (por exemplo "o trecho não contém"); se faltar um dado, não fale dele. Datas dentro do resumo no formato DD/MM/AAAA.
+Use só o que está no texto; se não achar um dado, use null ou "". Não invente datas nem valores.
 Datas no formato AAAA-MM-DD. Escreva em português.
 
 TEXTO DO EDITAL:
@@ -420,6 +462,13 @@ def ler_edital(e: Edital, request: Request):
     return extrair_do_edital(e)
 
 
+def arrumar_resumo(t: str) -> str:
+    """Tira frase em que a IA fala do texto que recebeu e passa datas para DD/MM/AAAA."""
+    frases = [f for f in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-Ú])", t) if not re.search(
+        r"\b(trecho|texto|documento|edital) (fornecid|recebid|enviad|apresentad|disponibilizad)|\btrecho\b.{0,40}\bn[ãa]o\b", f, re.I)]
+    return re.sub(r"\b(20\d{2})-(\d{2})-(\d{2})\b", r"\3/\2/\1", " ".join(frases))
+
+
 def extrair_do_edital(e: Edital, robo: bool = False) -> dict:
     """Usado pelo botão do painel e pelo robô (robo_concursos.py)."""
     texto = _recortar(_texto_do_edital(e))
@@ -435,5 +484,5 @@ def extrair_do_edital(e: Edital, robo: bool = False) -> dict:
                "salario": limpo(c.get("salario"))} for c in (d.get("cargos") or []) if isinstance(c, dict) and limpo(c.get("nome"))]
     return {"orgao": limpo(d.get("orgao")), "banca": _banca(limpo(d.get("banca"))), "uf": limpo(d.get("uf")),
             "areas": [a for a in (d.get("areas") or []) if a in ids], **datas, "taxa": limpo(d.get("taxa")),
-            "cidades": limpo(d.get("cidades")), "cargos": cargos[:80], "resumo": limpo(d.get("resumo")),
+            "cidades": limpo(d.get("cidades")), "cargos": cargos[:80], "resumo": arrumar_resumo(limpo(d.get("resumo"))),
             "edital_url": e.url.strip() if e.url.strip().startswith("http") else "", "previsto": False, "origem": "ia"}

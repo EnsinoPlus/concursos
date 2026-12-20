@@ -31,16 +31,33 @@ function etiquetaConc(c) { const [t, cor] = SITUACAO_CONC[c.situacao] || ['', ''
 function abrirConcurso(id) { if (typeof acomp !== 'undefined') acomp.falha = ''; conc.aberto = id; conc.todosCargos = false; renderConcursos(); scrollTo({ top: 0, behavior: 'smooth' }); }
 function filtrarConcursos(campo, v) { conc[campo] = v; renderConcursos(); }
 
-function listaFiltradaConc() {
+function etiquetaTipo(c) {
+  const t = { residencia: 'Residência', temporario: 'Vaga temporária' }[c.tipo];
+  return t ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200">${t}</span>` : '';
+}
+function listaFiltradaConc(todasAreas = conc.todasAreas, filtro = conc.filtro) {
   let l = conc.lista || [];
-  if (!conc.todasAreas && estado.areaId) l = l.filter(c => !c.areas.length || c.areas.includes(estado.areaId));
+  if (!todasAreas && estado.areaId) l = l.filter(c => !c.areas.length || c.areas.includes(estado.areaId));
   if (conc.uf) l = l.filter(c => (c.uf || '').toUpperCase() === conc.uf);
-  const grupo = { abertos: ['aberto', 'suspenso'], previstos: ['previsto', 'em_breve'], encerrados: ['encerrado', 'realizado', 'cancelado'] }[conc.filtro];
+  const grupo = { abertos: ['aberto', 'suspenso'], previstos: ['previsto', 'em_breve'], encerrados: ['encerrado', 'realizado', 'cancelado'] }[filtro];
   if (grupo) l = l.filter(c => grupo.includes(c.situacao));
-  // Os da área do aluno primeiro; depois, quem fecha inscrição ou faz prova antes.
+  // Os da área do aluno primeiro; depois, concursos antes de residência e vaga temporária; depois, quem fecha inscrição ou faz prova antes.
   const daArea = c => (estado.areaId && c.areas.includes(estado.areaId)) ? 0 : 1;
+  const fixo = c => ['residencia', 'temporario'].includes(c.tipo) ? 1 : 0;
   const chave = c => c.inscricoes_fim && c.situacao === 'aberto' ? c.inscricoes_fim : (c.prova_data || '9999');
-  return [...l].sort((a, b) => daArea(a) - daArea(b) || chave(a).localeCompare(chave(b)));
+  return [...l].sort((a, b) => daArea(a) - daArea(b) || fixo(a) - fixo(b) || chave(a).localeCompare(chave(b)));
+}
+
+// Nada no filtro escolhido: em vez de página vazia, mostra o mais próximo que existir, avisando o que é.
+function listaOuOutros() {
+  const l = listaFiltradaConc(); if (l.length) return [l, ''];
+  const a = area(), daArea = !conc.todasAreas && a, sit = { abertos: ' com inscrições abertas', previstos: ' previsto ou em breve', encerrados: ' encerrado' }[conc.filtro] || '';
+  const falta = `Nenhum concurso${daArea ? ' da área ' + esc(a.nome) : ''}${sit}${conc.uf ? ' em ' + esc(conc.uf) : ''} agora.`;
+  for (const [todas, filtro, texto] of [[false, 'todos', 'Veja os outros da sua área:'], [true, conc.filtro, 'Veja os de outras áreas:'], [true, 'todos', 'Veja os outros concursos do site:']]) {
+    if ((!daArea && !todas) || (todas === conc.todasAreas && filtro === conc.filtro)) continue;
+    const outros = listaFiltradaConc(todas, filtro); if (outros.length) return [outros, `${falta} ${texto}`];
+  }
+  return [[], falta];
 }
 
 function renderConcursos() {
@@ -61,9 +78,9 @@ function renderConcursos() {
   if (conc.carregando || (!conc.lista && !conc.erro)) corpo = '<p class="text-sm text-slate-500 flex items-center gap-2"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando os concursos...</p>';
   else if (conc.erro) corpo = `<p class="text-sm text-rose-600">Não foi possível carregar os concursos. Verifique a conexão.</p><button onclick="carregarConcursos()" class="${BOTAO2}">Tentar de novo</button>`;
   else {
-    const l = listaFiltradaConc();
-    corpo = l.length ? `<div class="space-y-3">${l.map(cartaoConcurso).join('')}</div>`
-      : `<p class="text-sm text-slate-600 dark:text-slate-400">Nenhum concurso ${conc.filtro === 'todos' ? '' : 'nesta situação '}${conc.todasAreas ? '' : 'na sua área '}por enquanto.${!conc.todasAreas && conc.filtro === 'todos' && (conc.lista || []).length ? ` <button onclick="filtrarConcursos('todasAreas', true)" class="font-bold text-indigo-600 dark:text-yellow-300 underline">Ver todas as áreas</button>` : ''}</p>`;
+    const [l, recado] = listaOuOutros();
+    corpo = (recado ? `<p role="status" class="text-sm rounded-xl p-3 bg-indigo-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">${recado}</p>` : '')
+      + (l.length ? `<div class="space-y-3">${l.map(cartaoConcurso).join('')}</div>` : '');
   }
   pn.innerHTML = `<div class="${CARTAO} space-y-5">${topo}${corpo}
     <p class="text-[11px] text-slate-500">Confira sempre o edital oficial antes de se inscrever: datas e regras podem mudar por retificação.</p></div>`;
@@ -100,6 +117,7 @@ function cartaoConcurso(c) {
   const fim = c.situacao === 'aberto' && c.inscricoes_fim ? diasAte(c.inscricoes_fim) : null;
   const marcas = [
     c.situacao === 'aberto' && c.inscricoes_fim ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${fim <= 5 ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'}">Inscrições até ${dataConc(c.inscricoes_fim)}${fim <= 5 ? ` (${fim === 0 ? 'hoje' : fim === 1 ? 'amanhã' : 'faltam ' + fim + ' dias'})` : ''}</span>` : etiquetaConc(c),
+    etiquetaTipo(c),
     seloMudanca(c),
     c.prova_data && !['realizado', 'suspenso', 'cancelado'].includes(c.situacao) ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">Prova ${dataConc(c.prova_data)}</span>` : ''
   ].join('');
@@ -119,14 +137,14 @@ function paginaConcurso(c) {
   const listaCargos = c.cargos || [], mostrar = conc.todosCargos ? listaCargos : listaCargos.slice(0, 6);
   const cargos = mostrar.map(g => `<div class="flex justify-between gap-4 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 text-sm">
     <span class="min-w-0"><span class="font-semibold">${esc(g.nome)}</span><span class="block text-xs text-slate-500">${[g.escolaridade, g.vagas ? g.vagas + ' vaga(s)' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
-    <span class="font-bold text-right max-w-[45%] break-words">${esc(g.salario).replace(/R\$ /g, 'R$&nbsp;')}</span></div>`).join('')
+    <span class="font-bold text-right max-w-[45%] break-words">${esc(g.salario).replace(/R\$ /g, () => 'R$&nbsp;')}</span></div>`).join('')
     + (listaCargos.length > 6 && !conc.todosCargos ? `<button onclick="conc.todosCargos = true; renderConcursos()" class="${BOTAO2} mt-2">Ver os ${listaCargos.length} cargos</button>` : '');
   const temQuestoes = c.banca && estado.areaId;
   const atalho = (ic, txt, acao) => `<button onclick="${acao}" class="toque w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-yellow-300 text-left text-sm font-semibold"><i data-lucide="${ic}" class="w-5 h-5 text-indigo-600 dark:text-yellow-300"></i>${txt}</button>`;
   return `<div class="${CARTAO} space-y-5">
     ${cabecalhoModulo('Concurso', esc(c.orgao), [c.banca ? 'Banca ' + esc(c.banca) : '', esc(c.uf || '')].filter(Boolean).join(' · '))}
     <button onclick="abrirConcurso(null)" class="${BOTAO2}"><i data-lucide="arrow-left" class="w-4 h-4"></i> Todos os concursos</button>
-    <div class="flex flex-wrap gap-1.5">${etiquetaConc(c)}</div>
+    <div class="flex flex-wrap gap-1.5">${etiquetaConc(c)}${etiquetaTipo(c)}</div>
     ${quadroMudancas(c)}
     ${typeof botaoAcompanhar === 'function' ? botaoAcompanhar(c) : ''}
     ${c.resumo ? `<p class="text-sm text-slate-700 dark:text-slate-300">${esc(c.resumo)}</p>` : ''}

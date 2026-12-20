@@ -1082,7 +1082,7 @@ async function apagarConcurso() {
 }
 
 // ---------- ROBÔ DE CONCURSOS (lê as páginas oficiais das bancas todo dia) ----------
-const ESTADOS_ROBO = { lido: 'lidos', novo: 'na fila', antigo: 'antigos (ignorados)', sem_edital: 'sem edital ainda', erro: 'com erro', ja_cadastrado: 'já cadastrados' };
+const ESTADOS_ROBO = { lido: 'lidos', novo: 'na fila', depois: 'residência ou temporário (fim da fila)', antigo: 'antigos (ignorados)', sem_edital: 'sem edital ainda', erro: 'com erro', ja_cadastrado: 'já cadastrados' };
 function cartaoRobo(r) {
   const u = r.ultima, c = r.config;
   const porFonte = {}; r.contagem.forEach(x => { (porFonte[x.fonte] = porFonte[x.fonte] || []).push(`${x.n} ${ESTADOS_ROBO[x.estado] || x.estado}`); });

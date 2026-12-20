@@ -37,6 +37,8 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 TRABALHISTA = re.compile(r"\b(TRT|TST|MPT|CSJT)\b|trabalho|AFT\b|auditor.fiscal", re.I)
 # Seleções que não são concurso nem emprego público: não gastam leitura da IA.
 NAO_CONCURSO = re.compile(r"mestrado|vestibular|resid[êe]ncia (m[ée]dica|multi|em [áa]rea)|\bprova AMB\b", re.I)
+SELECAO_TEMPORARIA = re.compile(r"simplificad|aprendiz|est[áa]gio|tempor[áa]ri|resid[êe]ncia", re.I)
+CONFERIR_TIPO = 40   # por rodada, quantos PDFs abrir só para ver o tipo
 _rodando = threading.Lock()
 
 
@@ -515,15 +517,34 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
         fim = datas_pagina.get(chave, {}).get("inscricoes_fim")
         prazo = 0 if chave in abertos or (fim and fim >= hoje) else (2 if fim else 1)
         # Entre os abertos, o que fecha antes vem primeiro.
-        return (0 if TRABALHISTA.search(p["titulo"] or "") else 1, prazo, fim if prazo == 0 and fim else "9999")
-    pendentes = consulta("""select fonte, chave, titulo, edital_url from concursos_vistos
-        where estado = 'novo' and edital_url is not null and tentativas < 3 order by visto_em""")
+        return (1 if p["estado"] == "depois" else 0, 0 if TRABALHISTA.search(p["titulo"] or "") else 1, prazo, fim if prazo == 0 and fim else "9999")
+    pendentes = consulta("""select fonte, chave, titulo, edital_url, estado from concursos_vistos
+        where estado in ('novo', 'depois') and edital_url is not null and tentativas < 3 order by visto_em""")
     pendentes.sort(key=ordem)
-    for p in pendentes[:max(0, limite)]:
+    lidos = conferidos = 0
+    fila = list(pendentes)
+    while fila and lidos < limite:
+        p = fila.pop(0)
         if consulta("select id from concursos where edital_url = %s", (p["edital_url"],)):
             consulta("update concursos_vistos set estado = 'ja_cadastrado', atualizado_em = now() where fonte = %s and chave = %s returning chave",
                      (p["fonte"], p["chave"]))
             continue
+        # Residência e vaga temporária vão para o fim da fila, sem gastar leitura da IA. Só abre o começo do PDF.
+        if p["estado"] == "novo" and conferidos < CONFERIR_TIPO:
+            conferidos += 1
+            try:
+                from concursos import comeco_do_edital, tipo_da_selecao
+                outro = SELECAO_TEMPORARIA.search(p["titulo"] or "") or tipo_da_selecao(comeco_do_edital(p["edital_url"])) != "concurso"
+            except Exception:
+                outro = False   # a leitura completa, logo abaixo, registra o erro
+            if outro:
+                consulta("update concursos_vistos set estado = 'depois', atualizado_em = now() where fonte = %s and chave = %s returning chave",
+                         (p["fonte"], p["chave"]))
+                p["estado"] = "depois"
+                resumo["depois"] = resumo.get("depois", 0) + 1
+                fila.append(p)
+                continue
+        lidos += 1
         try:
             d = extrair(Edital(url=p["edital_url"]), robo=True)
             for campo, valor in datas_pagina.get((p["fonte"], p["chave"]), {}).items():
@@ -556,7 +577,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
             consulta("""update concursos_vistos set tentativas = tentativas + 1, erro = %s, atualizado_em = now(),
                         estado = case when tentativas + 1 >= 3 then 'erro' else estado end
                         where fonte = %s and chave = %s returning chave""", (str(detalhe)[:300], p["fonte"], p["chave"]))
-    resumo["pendentes"] = max(0, len(pendentes) - max(0, limite))
+    resumo["pendentes"] = len(fila)
     resumo["fim"] = datetime.datetime.now(FUSO).isoformat()
     _salvar_config({**cfg, "ultima": resumo})
     print(f"[robo] {len(resumo['novos'])} novos, {resumo['antigos']} antigos, erros: {resumo['erros']}", flush=True)
