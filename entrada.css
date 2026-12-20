@@ -58,3 +58,6 @@ html:not(.dark) body { color: #111a36; }
 /* Fileira de atalhos que rola de lado no celular, sem barra aparecendo. */
 .sem-barra { scrollbar-width: none; }
 .sem-barra::-webkit-scrollbar { display: none; }
+/* Com uma janela aberta por cima (Filtros, menus), só ela rola; a página de trás fica parada. */
+html:has(#folha) { overflow: hidden; }
+#folha, #folha [role=dialog] { overscroll-behavior: contain; }

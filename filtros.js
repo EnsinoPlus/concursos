@@ -6,7 +6,6 @@
 // =====================================================================
 const CHAVE_FILTROS = 'concursos-filtros';
 const GRUPOS_LISTA = [['topicos', 'Tópico'], ['bancas', 'Banca'], ['orgaos', 'Órgão'], ['cargos', 'Cargo']];
-const SEMPRE_ABERTOS = ['topicos', 'bancas'];
 const SITUACOES = [[null, 'Todas'], ['nao', 'Não resolvidas'], ['errei', 'Errei'], ['acertei', 'Acertei'], ['favoritas', 'Favoritas']];
 const TIPOS = [[null, 'Todos'], ['me', 'Múltipla escolha'], ['ce', 'Certo ou errado']];
 
@@ -123,7 +122,7 @@ async function opcoesDaArea() {
 }
 async function abrirPainelFiltros() {
   rascunho = JSON.parse(JSON.stringify(filtrosCaderno)); rascMateria = estado.filtroMateria;
-  buscas = {}; abertos = new Set(GRUPOS_LISTA.map(g => g[0]).filter(g => rascunho[g].length));
+  buscas = {}; abertos = new Set(['materia', ...GRUPOS_LISTA.map(g => g[0]).filter(g => rascunho[g].length)]);
   abrirFolha('Filtros', `<div id="pf"><p class="px-2.5 py-6 text-sm text-slate-500 flex items-center gap-2"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando as opções...</p></div>`);
   try { await opcoesDaArea(); } catch (e) {
     const pf = document.getElementById('pf'); if (pf) pf.innerHTML = '<p class="px-2.5 py-6 text-sm text-rose-600">Não foi possível carregar os filtros. Verifique a conexão e tente de novo.</p>'; return;
@@ -134,18 +133,16 @@ function desenharPainel() {
   const pf = document.getElementById('pf'); if (!pf || !opcoesFiltro.dados) return;
   const caixa = pf.closest('[role=dialog]'), rolagem = caixa ? caixa.scrollTop : 0;
   const o = opcoesFiltro.dados, f = rascunho;
-  const titulo = (t, extra = '') => `<div class="flex items-center justify-between gap-2"><p class="text-sm font-extrabold">${t}</p>${extra}</div>`;
   const opcao = (sel, texto, n, acao, radio) => `<button onclick="${acao}" class="toque inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border text-left ${sel ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-slate-900 dark:text-white' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'}"><i data-lucide="${radio ? (sel ? 'circle-dot' : 'circle') : (sel ? 'check-square' : 'square')}" class="w-3.5 h-3.5 shrink-0 ${sel ? 'text-indigo-600 dark:text-yellow-300' : ''}"></i>${texto}${n != null ? ` <span class="opacity-60">${n}</span>` : ''}</button>`;
-  const secao = conteudo => `<div class="py-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">${conteudo}</div>`;
   const mats = materiasDaArea().filter(m => totalDaMateria(m) > 0);
   const anos = o.anos.map(a => a.v);
   const selAno = (campo, rot) => `<label class="flex-1 text-[11px] font-bold text-slate-500">${rot}<select onchange="rascunho.${campo} = this.value ? +this.value : null; desenharPainel(); contarRascunho()" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-sm font-semibold text-slate-900 dark:text-white"><option value="">Qualquer</option>${anos.map(a => `<option ${+a === f[campo] ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
   pf.innerHTML = `<div class="px-2.5">
-    ${secao(titulo('Matéria') + `<div class="flex flex-wrap gap-2">${opcao(rascMateria === 'todas', 'Todas', null, "escolherMateriaPainel('todas')", 1)}${mats.map(m => opcao(rascMateria === m, esc(MATERIAS[m].nome), totalDaMateria(m), `escolherMateriaPainel('${m}')`, 1)).join('')}</div>`)}
-    ${secao(titulo('Situação') + `<div class="flex flex-wrap gap-2">${SITUACOES.map(([v, t]) => opcao(f.situacao === v, t, null, `rascunho.situacao=${v ? `'${v}'` : 'null'}; desenharPainel(); contarRascunho()`, 1)).join('')}</div>`)}
+    ${secaoPainel('materia', 'Matéria', rascMateria === 'todas' ? 'Todas' : esc(MATERIAS[rascMateria].nome), `<div class="flex flex-wrap gap-2">${opcao(rascMateria === 'todas', 'Todas', null, "escolherMateriaPainel('todas')", 1)}${mats.map(m => opcao(rascMateria === m, esc(MATERIAS[m].nome), totalDaMateria(m), `escolherMateriaPainel('${m}')`, 1)).join('')}</div>`)}
+    ${secaoPainel('situacao', 'Situação', SITUACOES.find(([v]) => v === f.situacao)[1], `<div class="flex flex-wrap gap-2">${SITUACOES.map(([v, t]) => opcao(f.situacao === v, t, null, `rascunho.situacao=${v ? `'${v}'` : 'null'}; desenharPainel(); contarRascunho()`, 1)).join('')}</div>`)}
     ${GRUPOS_LISTA.map(([g, nome]) => secaoLista(g, nome, o[g], opcao)).join('')}
-    ${secao(titulo('Ano') + `<div class="flex items-end gap-2">${selAno('anoDe', 'De')}<span class="pb-2.5 text-xs text-slate-500">até</span>${selAno('anoAte', 'Até')}</div>`)}
-    ${secao(titulo('Tipo de questão') + `<div class="flex flex-wrap gap-2">${TIPOS.map(([v, t]) => opcao(f.tipo === v, t, v ? o.tipos[v] || 0 : null, `rascunho.tipo=${v ? `'${v}'` : 'null'}; desenharPainel(); contarRascunho()`, 1)).join('')}</div>`)}
+    ${secaoPainel('ano', 'Ano', f.anoDe || f.anoAte ? [f.anoDe && 'de ' + f.anoDe, f.anoAte && 'até ' + f.anoAte].filter(Boolean).join(' ') : 'Qualquer', `<div class="flex items-end gap-2">${selAno('anoDe', 'De')}<span class="pb-2.5 text-xs text-slate-500">até</span>${selAno('anoAte', 'Até')}</div>`)}
+    ${secaoPainel('tipo', 'Tipo de questão', TIPOS.find(([v]) => v === f.tipo)[1], `<div class="flex flex-wrap gap-2">${TIPOS.map(([v, t]) => opcao(f.tipo === v, t, v ? o.tipos[v] || 0 : null, `rascunho.tipo=${v ? `'${v}'` : 'null'}; desenharPainel(); contarRascunho()`, 1)).join('')}</div>`)}
   </div>
   <div class="sticky -bottom-6 -mx-4 -mb-6 px-4 pt-3 pb-6 mt-2 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex gap-2">
     <button onclick="rascunho = filtroVazio(); rascMateria = 'todas'; desenharPainel(); contarRascunho()" class="${BOTAO2} py-3">Limpar</button>
@@ -161,15 +158,22 @@ function escolherMateriaPainel(m) {
   if (m !== 'todas') rascunho.topicos = rascunho.topicos.filter(t => (opcoesFiltro.dados.topicos || []).some(i => i.v === t && i.m === m));
   desenharPainel(); contarRascunho();
 }
+// Grupo do painel com a setinha: abre e fecha ao tocar no título. Fechado, mostra à direita o que está escolhido.
+function secaoPainel(g, nome, resumo, conteudo) {
+  const aberto = abertos.has(g);
+  return `<div class="border-b border-slate-200 dark:border-slate-800"><button id="pf-cab-${g}" onclick="alternarSecaoPainel('${g}')" aria-expanded="${aberto}" class="w-full min-h-[48px] py-3 flex items-center justify-between gap-3 text-left"><span class="shrink-0 text-sm font-extrabold">${nome}</span>
+    <span class="min-w-0 text-xs font-bold text-indigo-600 dark:text-yellow-300 flex items-center gap-1.5"><span class="truncate">${resumo}</span><i data-lucide="chevron-${aberto ? 'up' : 'down'}" class="w-5 h-5 shrink-0"></i></span></button>${aberto ? `<div class="pb-4 space-y-2.5">${conteudo}</div>` : ''}</div>`;
+}
+function alternarSecaoPainel(g) {
+  if (abertos.has(g)) abertos.delete(g); else abertos.add(g);
+  desenharPainel();
+  const b = document.getElementById('pf-cab-' + g); if (b) b.focus({ preventScroll: true });
+}
 // Tópico, banca, órgão e cargo: lista com busca. As marcadas aparecem primeiro.
 function secaoLista(g, nome, itens, opcao) {
-  const f = rascunho, fixo = SEMPRE_ABERTOS.includes(g), aberto = abertos.has(g) || fixo;
-  const cab = `<button onclick="${fixo ? '' : `abertos.has('${g}') ? abertos.delete('${g}') : abertos.add('${g}'); desenharPainel()`}" class="w-full flex items-center justify-between gap-2 text-left"><span class="text-sm font-extrabold">${nome}</span>
-    <span class="text-[11px] font-bold text-indigo-600 dark:text-yellow-300 flex items-center gap-1">${f[g].length ? `${f[g].length} ${f[g].length === 1 ? 'marcado' : 'marcados'}` : (aberto ? '' : 'Todos')}${fixo ? '' : `<i data-lucide="chevron-${aberto ? 'up' : 'down'}" class="w-4 h-4 text-slate-400"></i>`}</span></button>`;
-  if (!aberto) return `<div class="py-3.5 border-b border-slate-200 dark:border-slate-800">${cab}</div>`;
-  return `<div class="py-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">${cab}
-    ${itensVisiveis(g, itens).length > 10 ? `<div class="relative"><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i><input value="${attr(buscas[g] || '')}" oninput="buscas['${g}'] = this.value; desenharLista('${g}')" placeholder="Buscar ${nome.toLowerCase()}..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-9 pr-3 py-2 text-sm"></div>` : ''}
-    <div id="pf-lista-${g}" class="flex flex-wrap gap-2">${itensDaLista(g, itens, opcao)}</div></div>`;
+  const n = rascunho[g].length, o = g === 'bancas' ? 'a' : 'o';
+  return secaoPainel(g, nome, n ? `${n} marcad${o}${n === 1 ? '' : 's'}` : `Tod${o}s`, `${itensVisiveis(g, itens).length > 10 ? `<div class="relative"><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i><input value="${attr(buscas[g] || '')}" oninput="buscas['${g}'] = this.value; desenharLista('${g}')" placeholder="Buscar ${nome.toLowerCase()}..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-9 pr-3 py-2 text-sm"></div>` : ''}
+    <div id="pf-lista-${g}" class="flex flex-wrap gap-2">${itensDaLista(g, itens, opcao)}</div>`);
 }
 // Tópicos: só os da matéria escolhida no painel; com "Todas", todos (com o nome da matéria).
 function itensVisiveis(g, itens) { return g === 'topicos' && rascMateria !== 'todas' ? itens.filter(i => i.m === rascMateria) : itens; }
@@ -182,12 +186,9 @@ function itensDaLista(g, itens, opcao) {
   itens = itensVisiveis(g, itens);
   const marcados = rascunho[g], termo = semAcento(buscas[g] || '');
   const achados = itens.filter(i => !marcados.includes(i.v) && (!termo || semAcento(i.v + ' ' + (MATERIAS[i.m] ? MATERIAS[i.m].nome : '')).includes(termo)));
-  const limite = termo ? 30 : (g === 'topicos' ? (rascMateria === 'todas' ? 20 : 60) : g === 'bancas' ? 10 : 15);
   const marcadosItens = g === 'topicos' ? itens.filter(i => marcados.includes(i.v)).filter((i, k, l) => l.findIndex(x => x.v === i.v) === k) : itens.filter(i => marcados.includes(i.v));
-  const mostrar = [...marcadosItens, ...achados.slice(0, limite)];
-  const resto = achados.length - Math.min(achados.length, limite);
+  const mostrar = [...marcadosItens, ...achados];
   return mostrar.map(i => opcao(marcados.includes(i.v), rotuloItem(g, i), i.n, `marcarNaLista('${g}', ${arg(i.v)})`)).join('')
-    + (resto > 0 ? `<span class="self-center text-[11px] text-slate-500">e mais ${resto}${termo ? '' : '. Use a busca'}</span>` : '')
     + (!mostrar.length ? '<span class="text-xs text-slate-500">Nada encontrado.</span>' : '');
 }
 function desenharLista(g) {

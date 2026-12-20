@@ -152,10 +152,13 @@ function abrirFolha(titulo, html) {
   el.onclick = e => { if (e.target === el) fecharFolha(); };
   el.innerHTML = `<div role="dialog" aria-label="${titulo}" class="w-full xl:max-w-4xl max-h-[85vh] overflow-y-auto rounded-t-3xl xl:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 pb-6 shadow-2xl text-slate-900 dark:text-slate-100">
     <div class="flex items-center justify-between mb-2"><h2 class="text-base font-extrabold px-2.5">${titulo}</h2><button onclick="fecharFolha()" aria-label="Fechar" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button></div>${html}</div>`;
+  // A página de trás para de rolar (entrada.css); o espaço da barra de rolagem fica guardado para nada pular de lugar.
+  const raiz = document.documentElement;
+  raiz.style.paddingRight = (innerWidth - raiz.clientWidth) + 'px';
   document.body.appendChild(el);
   icones();
 }
-function fecharFolha() { const f = document.getElementById('folha'); if (f) f.remove(); }
+function fecharFolha() { const f = document.getElementById('folha'); if (f) { f.remove(); document.documentElement.style.paddingRight = ''; } }
 function abrirFolhaMenu(id) { const g = MENUS.find(x => x.id === id); abrirFolha(g.nome, `<div class="xl:max-w-md">${grupoMenu(g)}</div>`); }
 function abrirTodasFerramentas() {
   const breve = MODULOS.filter(m => m.grupo === 'breve').map(m => m.nome).join(' e ');
@@ -421,20 +424,19 @@ function renderInicio() {
 
   const p = resumoProgresso();
   const totalArea = materiasDaArea().reduce((t, m) => t + totalDaMateria(m), 0);
-  const continuar = p.total
-    ? { titulo: 'Caderno de Questões', texto: `Você já respondeu ${p.total.toLocaleString('pt-BR')} ${p.total === 1 ? 'questão' : 'questões'} da sua área.`, botao: 'Continuar', modulo: 'questoes' }
-    : { titulo: 'Comece pelo Caderno de Questões', texto: 'Resolva a primeira questão e acompanhe aqui o seu progresso.', botao: 'Começar', modulo: 'questoes' };
 
   document.getElementById('painel').innerHTML = `
-    ${typeof blocoBuscaInicio === 'function' ? blocoBuscaInicio() : ''}
-    <div class="grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] gap-x-6 gap-y-5 items-start">
+    <div class="grid lg:grid-cols-2 gap-x-6 gap-y-5 items-start">
     <div class="space-y-4 min-w-0">
+    ${blocoBuscaInicio()}
+    ${semAcesso() ? blocoAcessoEncerrado() : ''}
     <div class="rounded-2xl p-5 sm:p-8 relative overflow-hidden bg-indigo-600 dark:bg-indigo-700 text-white shadow-xl shadow-indigo-600/25">
       <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/25 blur-2xl"></div>
       <p class="relative text-xs font-semibold text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300"></span>${data}</p>
       <h2 class="relative text-2xl sm:text-3xl font-extrabold tracking-tight mt-3">${saudacao()}!</h2>
       <p class="relative text-sm text-indigo-100 mt-1">Área ${esc(a.nome)} · ${totalArea.toLocaleString('pt-BR')} questões para treinar</p>
       <button onclick="trocarArea()" class="md:hidden relative mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-white/15 active:bg-white/25"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Trocar de área<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+      ${blocoContinuar()}
       <div class="numeros-resumo relative grid grid-cols-4 gap-2 sm:gap-4 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-white/20">
         ${numeroDestaque(p.total.toLocaleString('pt-BR'), 'questões respondidas', 'text-white', 'text-indigo-100')}
         ${numeroDestaque(p.pct === null ? '—' : p.pct + '%', 'de acertos', 'text-yellow-300', 'text-indigo-100')}
@@ -446,21 +448,9 @@ function renderInicio() {
     ${baixarENovidade()}
     ${typeof blocoMeusConcursos === 'function' ? blocoMeusConcursos() : ''}
     </div>
-    <div class="space-y-5 min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
-    ${typeof blocoNovidades === 'function' ? blocoNovidades() : ''}
-    ${typeof blocoPrimeirosPassos === 'function' && !semAcesso() ? blocoPrimeirosPassos() : ''}
+    ${blocoNovidades()}
     </div>
-    <div class="min-w-0 ${semAcesso() ? 'max-lg:order-first' : ''}">
-    ${typeof blocoEstudoDeHoje === 'function' ? blocoEstudoDeHoje() : `<div class="rounded-2xl p-5 bg-yellow-400 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-yellow-500/20">
-      <div class="min-w-0">
-        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800">${p.total ? 'Continue de onde parou' : 'Primeiro passo'}</p>
-        <p class="text-base font-extrabold mt-0.5">${continuar.titulo}</p>
-        <p class="text-xs text-indigo-900 mt-0.5">${continuar.texto}</p>
-      </div>
-      <button onclick="abrir('${continuar.modulo}')" class="toque shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm inline-flex items-center justify-center gap-2">${continuar.botao} <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
-    </div>`}
-    </div>
-    </div>
+    ${semAcesso() ? '' : blocoEstudoDeHoje()}
     <div id="bloco-modulos" class="space-y-3 pt-2 scroll-mt-24">
       <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mais usadas</h3>
       <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">${MAIS_USADAS.map(atalho).join('')}</div>

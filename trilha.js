@@ -95,12 +95,6 @@ function tarefasDeHoje() {
   }
   return { c, plano, tarefas, descanso: false, materia: m };
 }
-function blocoEstudoDeHoje() {
-  if (!area()) return '';
-  if (typeof semAcesso === 'function' && semAcesso()) return blocoAcessoEncerrado();
-  return blocoEstudoDeHojeTarefas();
-}
-
 // Teste grátis terminou: em vez das tarefas (que levariam aos planos de qualquer jeito), um aviso direto.
 function blocoAcessoEncerrado() {
   const bloqueado = acesso && acesso.motivo === 'bloqueado';
@@ -112,55 +106,80 @@ function blocoAcessoEncerrado() {
   </div>`;
 }
 
-// Quem acabou de chegar: 3 passos até o primeiro estudo. Some quando o cronograma existe ou já respondeu questões.
-function blocoPrimeirosPassos() {
-  const d = ler();
-  if (meuCronograma() || Object.keys(d.respostas || {}).length || d.passosFechados) return '';
-  const passo = (n, feito, titulo, texto, botao) => `<li class="flex items-start gap-3">
-    <span class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-xs font-extrabold ${feito ? 'bg-emerald-500 text-white' : 'bg-indigo-600 text-white'}">${feito ? '<i data-lucide="check" class="w-4 h-4"></i>' : n}</span>
-    <div class="flex-1 min-w-0"><p class="text-sm font-bold ${feito ? 'line-through opacity-60' : ''}">${titulo}</p><p class="text-xs text-slate-600 dark:text-slate-400">${texto}</p>${botao || ''}</div>
-  </li>`;
-  return `<div class="bg-white dark:bg-slate-900/90 rounded-2xl p-5 border-2 border-indigo-500 dark:border-yellow-400/60 space-y-4">
-    <div class="flex items-start justify-between gap-3">
-      <div><p class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Comece por aqui</p>
-        <h2 class="text-lg font-extrabold">Seus primeiros passos</h2></div>
-      <button onclick="fecharPrimeirosPassos()" title="Fechar" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
-    </div>
-    <ol class="space-y-3">
-      ${passo(1, true, 'Escolher a área', `Você escolheu ${esc(area().nome)}. Dá para trocar no topo da página.`)}
-      ${passo(2, false, 'Montar seu cronograma (1 minuto)', 'Diga a data da prova, as horas por dia e os dias da semana. O site distribui as matérias.',
-        `<button onclick="abrir('cronograma')" class="toque mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-xs font-extrabold"><i data-lucide="calendar-days" class="w-4 h-4"></i> Montar meu cronograma</button>`)}
-      ${passo(3, false, 'Fazer o estudo de hoje', 'No quadro Estudo de hoje: flashcards, questões e um tópico do edital. Sem cronograma, o site sugere pela matéria menos treinada.')}
-    </ol>
-  </div>`;
-}
+// Quem acabou de chegar vê, no mesmo quadro, os passos para começar (área e cronograma) antes das tarefas do dia.
+// Eles somem quando o cronograma existe, quando já respondeu questões ou ao tocar no X.
+function ehPrimeiroEstudo() { const d = ler(); return !meuCronograma() && !Object.keys(d.respostas || {}).length && !d.passosFechados; }
 function fecharPrimeirosPassos() { const d = ler(); d.passosFechados = true; salvar(d); abrir('inicio'); }
 
-function blocoEstudoDeHojeTarefas() {
-  const { c, plano, tarefas, descanso } = tarefasDeHoje();
-  const feitas = tarefas.filter(t => t.feito).length;
-  const pct = tarefas.length ? Math.round(feitas / tarefas.length * 100) : 0;
-  const titulo = descanso ? 'Hoje é dia de descanso' : plano && plano.revisao ? 'Hoje é dia de revisão' : 'Estudo de hoje';
+function blocoEstudoDeHoje() {
+  const { c, plano, tarefas, descanso } = tarefasDeHoje(), novo = ehPrimeiroEstudo();
+  const passos = novo ? [
+    { titulo: 'Escolher a área', detalhe: `Você escolheu ${area().nome}. Dá para trocar quando quiser.`, feito: true },
+    { titulo: 'Montar seu cronograma', detalhe: 'Leva 1 minuto: data da prova, horas por dia e dias da semana.', feito: false, acao: "abrir('cronograma')", botao: 'Montar' },
+    ...tarefas] : tarefas;
+  const feitas = passos.filter(t => t.feito).length;
+  const pct = passos.length ? Math.round(feitas / passos.length * 100) : 0;
+  const titulo = novo ? 'Seu primeiro estudo' : descanso ? 'Hoje é dia de descanso' : plano && plano.revisao ? 'Hoje é dia de revisão' : 'Estudo de hoje';
+  const nome = novo ? ['passo', 'passos', 'concluído', 'concluídos'] : ['tarefa', 'tarefas', 'concluída', 'concluídas'];
   const sub = descanso ? `Seu cronograma não tem estudo hoje (${DIAS_SEMANA_LONGO[new Date().getDay()]}). Se quiser, revise os flashcards.`
-    : tarefas.length && feitas === tarefas.length ? 'Tudo feito hoje. Ótimo trabalho!' : `${tarefas.length} ${tarefas.length === 1 ? 'tarefa' : 'tarefas'} · ${feitas} ${feitas === 1 ? 'concluída' : 'concluídas'}`;
-  const linha = (t, i) => `<li class="flex items-center gap-3 p-3 rounded-xl ${t.feito ? 'bg-yellow-300/40 dark:bg-yellow-400/10' : 'bg-white/70 dark:bg-slate-900/60'}">
+    : passos.length && feitas === passos.length ? 'Tudo feito hoje. Ótimo trabalho!' : `${passos.length} ${nome[passos.length === 1 ? 0 : 1]} · ${feitas} ${nome[feitas === 1 ? 2 : 3]}`;
+  // No celular, uma linha por passo; no computador, um cartão ao lado do outro.
+  const linha = (t, i) => `<li class="flex lg:flex-col items-center lg:items-start gap-3 p-3 lg:p-4 rounded-xl min-w-0 ${t.feito ? 'bg-yellow-300/40 dark:bg-yellow-400/10' : 'bg-white/70 dark:bg-slate-800/70'}">
       <span class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-bold ${t.feito ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'}">${t.feito ? '<i data-lucide="check" class="w-4 h-4"></i>' : i + 1}</span>
-      <div class="min-w-0 flex-1"><p class="text-sm font-bold ${t.feito ? 'line-through opacity-60' : ''}">${esc(t.titulo)}</p><p class="text-[11px] text-indigo-900/80 dark:text-slate-400">${esc(t.detalhe)}</p></div>
-      ${t.feito ? '' : `<button onclick="${t.acao}" class="toque shrink-0 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">${t.botao}</button>`}
+      <div class="min-w-0 flex-1"><p class="text-sm font-bold ${t.feito ? 'line-through opacity-60' : ''}">${esc(t.titulo)}</p><p class="text-xs mt-0.5 text-indigo-900/80 dark:text-slate-400">${esc(t.detalhe)}</p></div>
+      ${t.feito ? '' : `<button onclick="${t.acao}" class="toque shrink-0 px-3 lg:px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">${t.botao}</button>`}
     </li>`;
   return `<div class="rounded-2xl p-5 bg-[#ecdfa6] border border-yellow-600/30 dark:bg-slate-900 dark:border-yellow-400/40 text-indigo-950 dark:text-white shadow-sm dark:shadow-none space-y-4">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-yellow-300">${c ? 'Sua trilha' : 'Trilha automática'}</p>
-        <p class="text-lg font-extrabold leading-tight">${titulo}</p>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-yellow-300">${novo ? 'Comece por aqui' : c ? 'Sua trilha' : 'Trilha automática'}</p>
+        <h2 class="text-lg font-extrabold leading-tight">${titulo}</h2>
         <p class="text-xs text-indigo-900 dark:text-slate-400 mt-0.5">${sub}</p>
       </div>
-      <button onclick="abrir('cronograma')" class="toque shrink-0 px-3 py-2 rounded-lg bg-white/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="calendar-days" class="w-4 h-4"></i>${c ? 'Meu cronograma' : 'Montar meu cronograma'}</button>
+      ${novo ? '<button onclick="fecharPrimeirosPassos()" title="Mostrar só o estudo de hoje" aria-label="Mostrar só o estudo de hoje" class="p-2 rounded-lg hover:bg-white/50 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>'
+        : `<button onclick="abrir('cronograma')" class="toque shrink-0 px-3 py-2 rounded-lg bg-white/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="calendar-days" class="w-4 h-4"></i>${c ? 'Meu cronograma' : 'Montar meu cronograma'}</button>`}
     </div>
-    ${tarefas.length ? `<div class="h-2 bg-indigo-950/15 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 dark:bg-yellow-400 rounded-full transition-all" style="width:${pct}%"></div></div>
-    <ol class="space-y-2">${tarefas.map(linha).join('')}</ol>` : ''}
+    ${passos.length ? `<div class="h-2 bg-indigo-950/15 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 dark:bg-yellow-400 rounded-full transition-all" style="width:${pct}%"></div></div>
+    <ol class="grid gap-2 lg:gap-3 lg:grid-flow-col lg:auto-cols-fr">${passos.map(linha).join('')}</ol>` : ''}
   </div>`;
 }
+// ---------- Continuar estudando (quadro azul do início) ----------
+// Matéria em que o aluno parou: a mais respondida no último dia em que ele resolveu questões.
+function materiaOndeParou() {
+  const r = respostas(), mapa = materiaPorId(), mats = materiasDaArea().filter(m => MATERIAS[m]);
+  const dele = Object.entries(r).map(([id, x]) => ({ m: x.materia || mapa[id], data: x.data || '' })).filter(x => mats.includes(x.m));
+  if (!dele.length) return null;
+  const ultimo = dele.reduce((d, x) => (x.data > d ? x.data : d), ''), n = {};
+  dele.forEach(x => { if (x.data === ultimo) n[x.m] = (n[x.m] || 0) + 1; });
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+}
+// Com cronograma, a matéria do dia vem primeiro; cumprida a meta (ou sem cronograma), segue de onde ele parou.
+function estudoParaContinuar() {
+  const { c, plano, materia, descanso } = tarefasDeHoje(), parou = materiaOndeParou();
+  const metas = METAS_HORAS[c ? c.horas : 1] || METAS_HORAS[1];
+  const meta = plano && plano.revisao ? Math.round(metas.questoes * 0.6) : metas.questoes;
+  const m = c && materia && respondidasHoje(materia) < meta ? materia : parou || materia;
+  if (!m) return null;
+  return { materia: m, novo: !parou, descanso, meta, feitas: respondidasHoje(m) };
+}
+function continuarEstudo(m) {
+  // Um filtro esquecido sem nenhuma questão desta matéria deixaria o caderno vazio: tira o filtro.
+  if (temFiltroAvancado() && totalFiltro !== null && !totalCaderno(m)) { aplicarFiltrosCaderno(filtroVazio(), m); return; }
+  treinarMateria(m);
+}
+function blocoContinuar() {
+  const e = semAcesso() ? null : estudoParaContinuar();
+  if (!e) return '';
+  const cumprida = !e.descanso && e.feitas >= e.meta;
+  const chamada = e.novo ? 'Comece por' : cumprida ? 'Meta de hoje cumprida' : e.feitas ? 'Continue de onde parou' : 'Para estudar agora';
+  const texto = e.novo ? 'Resolva sua primeira questão' : e.descanso ? 'Hoje é descanso no seu cronograma'
+    : cumprida ? `${e.feitas} questões feitas hoje` : `${e.feitas} de ${e.meta} questões hoje`;
+  return `<div class="relative mt-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+        <div class="min-w-0 flex-1"><p class="text-xs text-indigo-100">${chamada}</p><p class="text-lg font-extrabold leading-tight">${esc(MATERIAS[e.materia].nome)}</p><p class="text-xs text-indigo-100 mt-0.5">${texto}</p></div>
+        <button id="btn-continuar" onclick="continuarEstudo('${e.materia}')" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">${e.novo ? 'Começar agora' : cumprida ? 'Fazer mais' : e.feitas ? 'Continuar' : 'Estudar agora'}<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
+      </div>`;
+}
+
 function concluirTopicoDoDia(m, i) {
   const d = ler();
   d.edital = d.edital || {}; d.edital[estado.areaId] = d.edital[estado.areaId] || {};

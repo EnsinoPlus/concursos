@@ -163,19 +163,22 @@ function exemploBusca(t) { const c = document.getElementById('busca-campo'); if 
 function alternarCardBusca(i) { busca.cardAberto = busca.cardAberto === i ? null : i; desenharBusca(); }
 
 // ---------- busca grande da tela inicial ----------
-// O campo abre a busca geral; os atalhos são as duas matérias com mais questões da área, Português e bancas.
+// O campo abre a busca geral e "Filtros" abre o painel do Caderno; os atalhos são as duas matérias com mais questões da área, Português e bancas.
 function blocoBuscaInicio() {
   const mats = materiasDaArea().filter(m => MATERIAS[m] && totalDaMateria(m)).sort((a, b) => totalDaMateria(b) - totalDaMateria(a));
   const escolhidas = [...new Set([mats[0], mats.includes('portugues') ? 'portugues' : mats[1]].filter(Boolean))];
   const chip = (texto, acao) => `<button onclick="${acao}" class="toque shrink-0 whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-semibold bg-white dark:bg-slate-900 text-indigo-900 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:border-indigo-600 dark:hover:border-yellow-300">${texto}</button>`;
-  const nome = primeiroNome();
+  const nome = primeiroNome(), ligados = contarFiltros();
   return `<section class="pt-1">
-    <h1 class="text-[21px] sm:text-4xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-white">${nome ? `${esc(nome)}, o` : 'O'} que vamos estudar hoje?</h1>
-    <button onclick="abrirBusca()" class="mt-4 sm:mt-5 w-full max-w-[820px] flex items-center gap-3 p-1.5 pl-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-indigo-600 dark:hover:border-yellow-300 text-left">
-      <i data-lucide="search" class="w-5 h-5 shrink-0 text-slate-900 dark:text-slate-200"></i>
-      <span class="flex-1 min-w-0 truncate text-sm sm:text-base text-slate-500 dark:text-slate-400">Matéria, banca ou concurso</span>
-      <span class="shrink-0 px-4 sm:px-6 py-2.5 rounded-xl bg-yellow-400 text-indigo-950 font-extrabold text-sm sm:text-base">Buscar</span>
-    </button>
+    <h1 class="text-[21px] sm:text-4xl lg:text-[26px] xl:text-4xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-white">${nome ? `${esc(nome)}, o` : 'O'} que vamos estudar hoje?</h1>
+    <div class="mt-4 sm:mt-5 w-full flex items-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-indigo-600 dark:hover:border-yellow-300">
+      <button onclick="abrirBusca()" class="flex-1 min-w-0 h-11 pl-2.5 flex items-center gap-3 text-left rounded-xl">
+        <i data-lucide="search" class="max-sm:hidden w-5 h-5 shrink-0 text-slate-900 dark:text-slate-200"></i>
+        <span class="min-w-0 truncate text-[13px] sm:text-base lg:max-xl:text-sm text-slate-500 dark:text-slate-400">Matéria, banca ou concurso</span>
+      </button>
+      <button onclick="semAcesso() ? abrir('planos') : abrirPainelFiltros()" class="shrink-0 h-11 px-3 sm:px-4 rounded-xl inline-flex items-center gap-1.5 sm:gap-2 bg-indigo-100 hover:bg-indigo-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-indigo-700 dark:text-slate-100 font-bold text-sm sm:text-base"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i>Filtros${ligados ? `<span class="min-w-5 h-5 px-1 rounded-full bg-indigo-600 text-white text-[11px] inline-flex items-center justify-center" aria-label="${ligados} em uso">${ligados}</span>` : ''}</button>
+      <button onclick="abrirBusca()" aria-label="Buscar" class="shrink-0 h-11 max-sm:w-11 sm:px-6 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-extrabold text-base inline-flex items-center justify-center"><i data-lucide="search" class="sm:hidden w-5 h-5"></i><span class="max-sm:hidden">Buscar</span></button>
+    </div>
     <div class="mt-3.5 flex gap-2 overflow-x-auto max-sm:-mr-4 max-sm:pr-4 sm:flex-wrap sem-barra">
       ${escolhidas.map(m => chip(esc(MATERIAS[m].nome), `irBuscaMateria('${m}')`)).join('')}
       ${['FCC', 'FGV'].map(b => chip(b, `aplicarFiltrosCaderno({ bancas: ['${b}'] }, null)`)).join('')}
