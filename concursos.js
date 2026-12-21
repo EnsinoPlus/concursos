@@ -58,7 +58,7 @@ function blocoNovidades() {
   if (!conc.lista && !conc.carregando && !conc.erro) setTimeout(() => { if (!conc.lista && !conc.carregando) carregarConcursos(); }, 0);
   return `<section class="${CARTAO}">
     <div class="flex items-center justify-between gap-3 mb-2">
-      <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Novidades dos concursos</h2>
+      <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Novidades dos editais</h2>
       <button onclick="conc.aberto = null; conc.filtro = 'todos'; conc.todasAreas = true; abrir('concursos')" class="toque shrink-0 text-sm font-bold text-indigo-600 dark:text-yellow-300">Ver todos</button>
     </div>
     <div id="novidades-concursos">${htmlNovidades()}</div>
