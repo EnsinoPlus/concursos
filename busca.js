@@ -47,6 +47,7 @@ function abrirBusca() {
       <i data-lucide="search" class="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
       <input id="busca-campo" type="search" autocomplete="off" placeholder="Buscar questões, concursos, tópicos, flashcards..." value="${esc(busca.termo)}"
         oninput="digitarBusca(this.value)" class="flex-1 min-w-0 bg-transparent outline-none text-base py-1 text-slate-900 dark:text-white placeholder:text-slate-500">
+      ${area() ? `<button onclick="fecharBusca(); semAcesso() ? abrir('planos') : abrirPainelFiltros()" class="shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 bg-indigo-100 dark:bg-slate-800 text-indigo-700 dark:text-slate-100"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Filtros${contarFiltros() ? `<span class="min-w-4 h-4 px-1 rounded-full bg-indigo-600 text-white text-[10px] inline-flex items-center justify-center">${contarFiltros()}</span>` : ''}</button>` : ''}
       <button onclick="fecharBusca()" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Fechar</button>
     </div>
     <div id="busca-resultados" class="overflow-y-auto p-3 sm:p-4 space-y-4"></div>
