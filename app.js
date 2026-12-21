@@ -76,9 +76,9 @@ const MODULOS = [
   { id: 'redacao', cor: 'orange', nome: 'Redação e Discursiva', icone: 'pen-line', grupo: 'pratica', desc: 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.' },
   { id: 'cronograma', cor: 'indigo', nome: 'Meu Cronograma', icone: 'calendar-days', grupo: 'estrategia', desc: 'Informe a data da prova, as horas por dia e os dias da semana: o site monta sua trilha de estudos.' },
   { id: 'concursos', cor: 'emerald', nome: 'Concursos Abertos', icone: 'megaphone', grupo: 'estrategia', desc: 'Datas, vagas, salários e cidades de prova de cada concurso, tirados do edital oficial.' },
-  { id: 'edital', cor: 'blue', nome: 'Edital Verticalizado', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
+  { id: 'edital', cor: 'blue', nome: 'Matérias do edital', icone: 'list-checks', grupo: 'estrategia', desc: 'Checklist das matérias e tópicos da sua área, com a porcentagem já estudada.' },
   { id: 'desempenho', cor: 'amber', nome: 'Minhas Estatísticas', icone: 'trophy', grupo: 'estrategia', desc: 'Seu acerto por tópico comparado com o que cada banca cobra, evolução por semana e pontos fracos.' },
-  { id: 'mapa', cor: 'orange', nome: 'Mapa de Calor', icone: 'flame', grupo: 'estrategia', desc: 'Veja quais matérias e tópicos mais caem em cada banca e treine direto o que pesa mais.' },
+  { id: 'mapa', cor: 'orange', nome: 'O que mais cai na prova', icone: 'flame', grupo: 'estrategia', desc: 'Veja quais matérias e tópicos mais caem em cada banca e treine direto o que pesa mais.' },
   { id: 'pegadinhas', cor: 'violet', nome: 'Marcador de Pegadinhas', icone: 'search-check', grupo: 'estrategia', desc: 'Cole qualquer texto de estudo e veja destacadas as palavras que as bancas usam para enganar.' },
   { id: 'recursos', cor: 'cyan', nome: 'Modelo de Recurso', icone: 'file-text', grupo: 'estrategia', desc: 'Monte o texto do recurso contra o gabarito preliminar a partir dos seus argumentos.' },
   { id: 'tutor', cor: 'slate', nome: 'Tutor com IA', icone: 'message-circle', grupo: 'breve', desc: 'Conversa com perguntas e correções em tempo real.' },
@@ -428,7 +428,7 @@ function renderInicio() {
   document.getElementById('painel').innerHTML = `
     <div class="grid lg:grid-cols-2 gap-x-6 gap-y-5 items-start">
     <div class="space-y-4 min-w-0">
-    ${blocoBuscaInicio()}
+    ${typeof blocoTour === 'function' ? blocoTour() : ''}${blocoBuscaInicio()}
     ${semAcesso() ? blocoAcessoEncerrado() : ''}
     <div class="rounded-2xl p-5 sm:p-8 relative overflow-hidden bg-indigo-600 dark:bg-indigo-700 text-white shadow-xl shadow-indigo-600/25">
       <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/25 blur-2xl"></div>
@@ -550,6 +550,7 @@ function renderQuestoes() {
     <div class="space-y-2">${alternativas}</div>
     ${resp ? '' : `<button id="btn-confirmar" onclick="confirmar()" class="${BOTAO} w-full max-md:sticky max-md:bottom-[76px] max-md:z-20 max-md:py-3.5 max-md:text-sm max-md:shadow-xl"><i data-lucide="check" class="w-4 h-4"></i> Confirmar resposta</button>`}
     ${retorno}
+    ${resp && typeof proximoPasso === 'function' ? proximoPasso() : ''}
     ${resp ? '<div id="comentarios"></div>' : ''}
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
       <button onclick="navegar(-1)" class="${BOTAO2}"><i data-lucide="chevron-left" class="w-4 h-4"></i> Anterior</button>
@@ -845,7 +846,7 @@ function renderFlashcards() {
   const corpo = !c ? `<div class="p-8 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-center space-y-2">
       <i data-lucide="party-popper" class="w-8 h-8 mx-auto text-emerald-600"></i>
       <strong class="block text-emerald-800 dark:text-emerald-300">Revisão de hoje concluída!</strong>
-      <p class="text-xs text-slate-600 dark:text-slate-400">Os ${total} cartões do seu baralho voltam nas datas definidas pela sua avaliação.</p></div>` : `
+      <p class="text-xs text-slate-600 dark:text-slate-400">${total ? `Os ${total} cartões do seu baralho voltam nas datas definidas pela sua avaliação.` : 'Seu baralho ainda está vazio. Ao errar uma questão, toque em "Salvar como flashcard" para ela voltar aqui na hora certa.'}</p><button onclick="abrir('questoes')" class="${BOTAO} mt-2"><i data-lucide="check-square" class="w-4 h-4"></i> Resolver questões</button></div>` : `
     <div class="flex items-center justify-between text-xs">
       <span class="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">${pend.length} para revisar hoje • ${total} no baralho</span>
       <span class="font-semibold text-slate-600 dark:text-slate-400">${MATERIAS[c.materia].nome}</span>
@@ -906,7 +907,7 @@ function renderEdital() {
   }).join('');
   const pct = total ? Math.round(feitos / total * 100) : 0;
   document.getElementById('painel').innerHTML = `<div class="${CARTAO} space-y-5">
-    ${cabecalhoModulo('Organização', `Edital Verticalizado • ${area().nome}`, 'Marque os tópicos que você já estudou. Use o edital oficial do seu concurso para conferir os tópicos exatos.')}
+    ${cabecalhoModulo('Organização', `Matérias do edital • ${area().nome}`, 'Marque os tópicos que você já estudou. Use o edital oficial do seu concurso para conferir os tópicos exatos.')}
     <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2">
       <div class="flex justify-between text-xs font-bold"><span>Cobertura do conteúdo</span><span class="text-indigo-600 dark:text-indigo-400 font-mono">${feitos} de ${total} tópicos • ${pct}%</span></div>
       <div class="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden"><div class="bg-gradient-to-r from-indigo-600 to-yellow-400 h-full rounded-full transition-all" style="width:${pct}%"></div></div>
@@ -937,7 +938,7 @@ function estatisticas() {
 function renderSimulado() {
   const st = estatisticas();
   const lista = Object.entries(st).map(([m, s]) => ({ m, pct: Math.round(s.acertos / s.total * 100), total: s.total })).sort((a, b) => a.pct - b.pct);
-  const barras = !lista.length ? '<p class="text-sm text-slate-600 dark:text-slate-400">Você ainda não respondeu questões da sua área. Resolva algumas no Caderno de Questões e o diagnóstico aparece aqui.</p>' :
+  const barras = !lista.length ? '<p class="text-sm text-slate-600 dark:text-slate-400">Você ainda não respondeu questões da sua área. Resolva algumas no Caderno de Questões e o diagnóstico aparece aqui.</p><button onclick="abrir(\'questoes\')" class="' + BOTAO + ' mt-3"><i data-lucide="check-square" class="w-4 h-4"></i> Resolver questões</button>' :
     lista.map(x => {
       const [cor, rot] = x.pct >= 75 ? ['emerald', 'Forte'] : x.pct >= 50 ? ['amber', 'Médio'] : ['rose', 'Ponto fraco'];
       const barra = { emerald: 'bg-emerald-500', amber: 'bg-amber-500', rose: 'bg-rose-500' }[cor];

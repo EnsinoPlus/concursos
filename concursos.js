@@ -198,7 +198,7 @@ function paginaConcurso(c) {
     <div class="space-y-2">${titulo('Estudar para este concurso')}
       ${c.edital_url ? atalho('list-checks', 'Estudar pelos tópicos deste edital', `abrirFormEdital(${c.id})`) : ''}
       ${temQuestoes ? atalho('check-square', 'Questões da ' + esc(c.banca) + ' no Caderno', `treinarBancaConcurso(${c.id})`) : ''}
-      ${c.banca ? atalho('flame', 'O que mais cai na ' + esc(c.banca) + ' (Mapa de Calor)', `mapaDoConcurso(${c.id})`) : ''}
+      ${c.banca ? atalho('flame', 'O que mais cai na ' + esc(c.banca) + '', `mapaDoConcurso(${c.id})`) : ''}
       ${c.prova_data && falta > 0 ? atalho('calendar-days', 'Montar meu cronograma até ' + dataConc(c.prova_data), `cronogramaDoConcurso(${c.id})`) : ''}
       ${c.edital_url ? `<a href="${attr(c.edital_url)}" target="_blank" rel="noopener" class="toque w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 text-sm font-semibold"><i data-lucide="file-text" class="w-5 h-5 text-indigo-600 dark:text-yellow-300"></i>Edital oficial<i data-lucide="external-link" class="w-4 h-4 ml-auto text-slate-400"></i></a>` : ''}
     </div>

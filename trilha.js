@@ -58,7 +58,8 @@ function pontoFraco() {
   const s = estatisticas(); const mats = materiasDaArea().filter(m => MATERIAS[m]);
   const comDados = mats.filter(m => s[m] && s[m].total >= 5).sort((a, b) => s[a].acertos / s[a].total - s[b].acertos / s[b].total);
   if (comDados.length) return { materia: comDados[0], pct: Math.round(s[comDados[0]].acertos / s[comDados[0]].total * 100) };
-  const menos = [...mats].sort((a, b) => ((s[a] || {}).total || 0) - ((s[b] || {}).total || 0))[0];
+  // Empate (aluno novo): começa pela matéria principal da área (Direito do Trabalho na Trabalhista), não pelas básicas como Atualidades.
+  const menos = [...mats].sort((a, b) => (((s[a] || {}).total || 0) - ((s[b] || {}).total || 0)) || ((MATERIAS[a].comum ? 1 : 0) - (MATERIAS[b].comum ? 1 : 0)) || (totalDaMateria(b) - totalDaMateria(a)))[0];
   return menos ? { materia: menos, pct: null } : null;
 }
 function diarioDeHoje() { return (ler().diario || {})[hoje()] || {}; }
@@ -296,4 +297,46 @@ function apagarCronograma() {
   if (!confirm('Apagar seu cronograma? As tarefas do dia voltam a ser automáticas.')) return;
   const d = ler(); delete d.cronograma; salvar(d);
   estado.editandoCronograma = false; abrir('inicio');
+}
+
+// ---------- PRIMEIRO ACESSO: apresentação rápida em 3 avisos (com botão de pular) ----------
+const AVISOS_TOUR = [
+  { icone: 'search', titulo: 'Busque ou escolha uma ação', texto: 'Na barra de cima você procura matéria, banca ou concurso. Logo abaixo ficam os atalhos: resolver questões, ver concursos, montar cronograma, revisar flashcards e ver seu desempenho.' },
+  { icone: 'calendar-days', titulo: 'Sua trilha de estudos', texto: 'Monte o cronograma em 1 minuto e o quadro "Estudo de hoje" mostra o que fazer a cada dia: questões, flashcards e um tópico do edital.' },
+  { icone: 'trophy', titulo: 'Acompanhe sua evolução', texto: 'Cada questão respondida entra no seu desempenho. O site mostra seus pontos fracos e o que mais cai na prova, para você estudar o que pesa mais.' }
+];
+function mostrarTour() { const d = ler(); return !d.tourVisto && !Object.keys(d.respostas || {}).length; }
+function fecharTour() { const d = ler(); d.tourVisto = true; salvar(d); estado.tourPasso = 0; abrir('inicio'); }
+function passoTour(n) { if (n >= AVISOS_TOUR.length) return fecharTour(); estado.tourPasso = Math.max(0, n); abrir('inicio'); }
+function blocoTour() {
+  if (!mostrarTour()) return '';
+  const i = estado.tourPasso || 0, a = AVISOS_TOUR[i], ultimo = i === AVISOS_TOUR.length - 1;
+  return `<div class="rounded-2xl p-4 sm:p-5 bg-white dark:bg-slate-900 border-2 border-yellow-400 shadow-sm space-y-3">
+    <div class="flex items-center justify-between gap-3">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-yellow-300">Conheça o site · ${i + 1} de ${AVISOS_TOUR.length}</p>
+      <button onclick="fecharTour()" class="toque text-xs font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white">Pular</button>
+    </div>
+    <div class="flex items-start gap-3">
+      <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-indigo-100 text-indigo-700 dark:bg-slate-800 dark:text-yellow-300"><i data-lucide="${a.icone}" class="w-5 h-5"></i></span>
+      <div class="min-w-0"><p class="text-sm font-extrabold text-slate-900 dark:text-white">${a.titulo}</p><p class="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">${a.texto}</p></div>
+    </div>
+    <div class="flex justify-end gap-2">
+      ${i ? `<button onclick="passoTour(${i - 1})" class="${BOTAO2}">Voltar</button>` : ''}
+      <button onclick="passoTour(${i + 1})" class="${BOTAO}">${ultimo ? 'Entendi, vamos começar' : 'Próximo'}</button>
+    </div>
+  </div>`;
+}
+
+// ---------- PRÓXIMO PASSO depois de cada resposta ----------
+function errosDeHoje() { return Object.values(respostas()).filter(x => x.data === hoje() && !x.acertou).length; }
+function proximoPasso() {
+  const erros = errosDeHoje(), n = respondidasHoje(), p = pendentes().length;
+  const caixa = (texto, botao, acao) => `<div class="p-3 rounded-xl bg-yellow-50 dark:bg-yellow-400/10 border border-yellow-300 dark:border-yellow-400/40 flex flex-wrap items-center justify-between gap-2">
+    <p class="text-sm font-semibold text-indigo-950 dark:text-yellow-100">${texto}</p>
+    <button onclick="${acao}" class="${BOTAO}">${botao}</button></div>`;
+  if (erros >= 3) return caixa(`Você errou ${erros} hoje. Quer revisar agora?`, 'Revisar o que errei', "aplicarFiltrosCaderno({ situacao: 'errei' }, null)");
+  const metas = METAS_HORAS[(meuCronograma() || {}).horas] || METAS_HORAS[1];
+  if (n >= metas.questoes && p > 0) return caixa(`Meta de questões cumprida! Há ${p} ${p === 1 ? 'flashcard' : 'flashcards'} para revisar.`, 'Revisar flashcards', "abrir('flashcards')");
+  if (n >= metas.questoes) return caixa('Meta de questões cumprida! Veja como foi seu desempenho.', 'Ver desempenho', "abrir('desempenho')");
+  return '';
 }

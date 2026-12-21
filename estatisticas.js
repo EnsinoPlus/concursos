@@ -2,7 +2,7 @@
 // MINHAS ESTATÍSTICAS — o aluno comparado com o que a banca cobra.
 // Resumo e evolução saem das respostas guardadas no progresso (matéria, acertou, data).
 // Tópico e banca de cada questão vêm de /api/questoes/info; o peso de cada tópico na banca
-// vem de /api/questoes/mapa (os mesmos números do Mapa de Calor). Carregue depois de app.js e filtros.js.
+// vem de /api/questoes/mapa (os mesmos números de "O que mais cai na prova"). Carregue depois de app.js e filtros.js.
 // =====================================================================
 const PERIODOS_EST = [[7, '7 dias'], [30, '30 dias'], [0, 'Tudo']];
 const est = { periodo: 30, banca: null, area: null, pesos: null, info: {}, carregando: false, erro: false };
@@ -134,7 +134,7 @@ function blocoBanca(r, chip, cartao, titulo) {
       <div class="flex flex-wrap gap-2">${nunca.map(k => { const { m, t } = partes(k); return `<button onclick="treinarDoMapa('${m}', ${arg(t)}, ${banca === 'todas' ? 'null' : arg(banca)})" class="toque px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-left">${esc(t)} <span class="opacity-60">${pp(peso[k])}${meu[k] ? ` · fez ${meu[k].n}` : ''}</span></button>`; }).join('')}</div>`) : '')
     + (alvo.length ? `<button onclick='treinarPontosFracos(${attr(JSON.stringify(alvo))}, ${attr(JSON.stringify(banca === "todas" ? null : banca))})' class="${BOTAO} w-full py-3 text-sm"><i data-lucide="zap" class="w-4 h-4"></i> Treinar o que mais vale pontos</button>` : '')
     + cartao(`${titulo('Seu acerto por banca')}${Object.entries(porBanca).sort((a, b) => b[1].n - a[1].n).slice(0, 5).map(([b, s]) => { const p = Math.round(s.a / s.n * 100); return `<div><div class="flex justify-between text-xs font-bold mb-1"><span>${esc(b)}</span><span>${p}% <span class="font-normal text-slate-500">· ${s.n}</span></span></div><div class="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full rounded-full bg-indigo-600 dark:bg-yellow-400" style="width:${p}%"></div></div></div>`; }).join('') || '<p class="text-xs text-slate-500">As questões que você respondeu não têm banca informada.</p>'}`)
-    + '<p class="text-[11px] text-slate-500">O peso de cada tópico vem das questões do nosso banco (os mesmos números do Mapa de Calor), não de todas as provas do país.</p>';
+    + '<p class="text-[11px] text-slate-500">O peso de cada tópico vem das questões do nosso banco (os mesmos números de "O que mais cai na prova"), não de todas as provas do país.</p>';
 }
 function treinarPontosFracos(topicos, banca) {
   aplicarFiltrosCaderno({ ...filtroVazio(), topicos, bancas: banca ? [banca] : [] }, 'todas');

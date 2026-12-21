@@ -165,9 +165,7 @@ function alternarCardBusca(i) { busca.cardAberto = busca.cardAberto === i ? null
 // ---------- busca grande da tela inicial ----------
 // O campo abre a busca geral e "Filtros" abre o painel do Caderno; os atalhos são as duas matérias com mais questões da área, Português e bancas.
 function blocoBuscaInicio() {
-  const mats = materiasDaArea().filter(m => MATERIAS[m] && totalDaMateria(m)).sort((a, b) => totalDaMateria(b) - totalDaMateria(a));
-  const escolhidas = [...new Set([mats[0], mats.includes('portugues') ? 'portugues' : mats[1]].filter(Boolean))];
-  const chip = (texto, acao) => `<button onclick="${acao}" class="toque shrink-0 whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-semibold bg-white dark:bg-slate-900 text-indigo-900 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:border-indigo-600 dark:hover:border-yellow-300">${texto}</button>`;
+  const chip = (texto, acao, icone) => `<button onclick="${acao}" class="toque shrink-0 whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-semibold bg-white dark:bg-slate-900 text-indigo-900 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:border-indigo-600 dark:hover:border-yellow-300 inline-flex items-center gap-1.5"><i data-lucide="${icone}" class="w-4 h-4"></i>${texto}</button>`;
   const nome = primeiroNome(), ligados = contarFiltros();
   return `<section class="pt-1">
     <h1 class="text-[21px] sm:text-4xl lg:text-[26px] xl:text-4xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-white">${nome ? `${esc(nome)}, o` : 'O'} que vamos estudar hoje?</h1>
@@ -180,9 +178,11 @@ function blocoBuscaInicio() {
       <button onclick="abrirBusca()" aria-label="Buscar" class="shrink-0 h-11 max-sm:w-11 sm:px-6 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 font-extrabold text-base inline-flex items-center justify-center"><i data-lucide="search" class="sm:hidden w-5 h-5"></i><span class="max-sm:hidden">Buscar</span></button>
     </div>
     <div class="mt-3.5 flex gap-2 overflow-x-auto max-sm:-mr-4 max-sm:pr-4 sm:flex-wrap sem-barra">
-      ${escolhidas.map(m => chip(esc(MATERIAS[m].nome), `irBuscaMateria('${m}')`)).join('')}
-      ${['FCC', 'FGV'].map(b => chip(b, `aplicarFiltrosCaderno({ bancas: ['${b}'] }, null)`)).join('')}
-      ${estado.areaId === 'trabalhista' ? chip('TRT', "abrirBusca(); exemploBusca('TRT')") : ''}
+      ${chip('Resolver questões', "abrir('questoes')", 'check-square')}
+      ${chip('Ver concursos', "abrir('concursos')", 'megaphone')}
+      ${chip('Montar cronograma', "abrir('cronograma')", 'calendar-days')}
+      ${chip('Revisar flashcards', "abrir('flashcards')", 'layers')}
+      ${chip('Ver meu desempenho', "abrir('desempenho')", 'trophy')}
     </div>
   </section>`;
 }
