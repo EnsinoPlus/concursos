@@ -8,6 +8,7 @@ Configuração: variável de ambiente QAPI_KEY (chave da conta QAPI). Nunca colo
 """
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -68,6 +69,12 @@ def _get(caminho: str, **params) -> dict:
         raise HTTPException(502, "Não foi possível falar com a QAPI agora. Tente de novo em instantes.")
 
 
+_DEPENDE_DE_IMAGEM = re.compile(
+    r"\b(observe|analise|considere|veja|leia|a partir d[aeo]s?)\b[^.?]{0,50}\b(figura|imagem|ilustra\w+|gr[áa]fico|charge|tirinha|cartum|infogr\w+)\b"
+    r"|\b(figura|imagem|gr[áa]fico|charge|tirinha|cartum|ilustra\w+|infogr\w+)s?\s+(abaixo|acima|a seguir|seguinte|anterior)\b"
+    r"|\b(na|da|pela|pelo|nesta|nessa) (figura|imagem|charge|tirinha|ilustra\w+|gr[áa]fico)\b", re.I)
+
+
 def converter(q: dict) -> dict | None:
     """Transforma uma questão da QAPI no formato do banco. Devolve None se estiver incompleta."""
     enun = (q.get("enunciado") or "").strip()
@@ -81,6 +88,8 @@ def converter(q: dict) -> dict | None:
         correta = gab[:1]
     if len(alts) < 2 or correta not in alts:
         return None
+    if _DEPENDE_DE_IMAGEM.search(enun):
+        return None   # a QAPI não envia a imagem: a questão ficaria sem sentido
     origem = {
         "qcode": q["qCode"],
         "banca": q.get("siglaBanca") or q.get("banca"),
