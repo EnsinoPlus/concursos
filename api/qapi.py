@@ -194,3 +194,204 @@ def importacoes(request: Request):
     exigir_admin(request)
     preparar_tabelas()
     return consulta("select chave, proxima_pagina, paginas, total, atualizado_em from qapi_importacoes order by atualizado_em desc")
+
+
+# ---------- Concursos (editais) da QAPI ----------
+# GET /api/concursos devolve até 10 concursos por requisição (1 cota = R$ 0,01): órgão, banca, status, vagas, cargos,
+# remuneração, taxa, datas e site oficial. Gravamos como "a conferir" (origem 'robo'), sem usar a IA.
+# Os dados vêm de terceiros: só publicam sozinhos os que passam na checagem (órgão, banca, datas coerentes e link).
+import datetime
+import re
+import unicodedata
+
+_MESES = {"janeiro": 1, "fevereiro": 2, "março": 3, "marco": 3, "abril": 4, "maio": 5, "junho": 6, "julho": 7,
+          "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
+_STATUS_PREVISTO = {"solicitado", "autorizado", "banca em definição", "banca contratada", "comissão formada", "previsto", "anunciado"}
+_TRABALHISTA = re.compile(r"\b(TRT|TST|MPT|CSJT)\b|trabalho|AFT\b|auditor.fiscal", re.I)
+_AREAS = [
+    ("policial", re.compile(r"pol[ií]cia|\bPM\b|\bPC\b|\bPF\b|\bPRF\b|guarda|bombeiro|seguran[çc]a p[úu]blica|penitenci", re.I)),
+    ("bancaria", re.compile(r"banco|caixa econ|\bBB\b|banrisul|banese|bnb|banpar[áa]|sicredi|sicoob", re.I)),
+    ("juridica", re.compile(r"tribunal de justi|\bTJ|\bTRF|minist[ée]rio p[úu]blico|defensoria|procuradoria|\bMP[A-Z]{1,2}\b|\bTRE\b|\bTSE\b|\bSTJ\b|\bSTF\b", re.I)),
+    ("fiscal", re.compile(r"receita|fazenda|sefaz|tribunal de contas|\bTCE\b|\bTCU\b|\bTCM\b|\bISS\b|tribut", re.I)),
+    ("saude", re.compile(r"sa[úu]de|hospital|ebserh|\bSUS\b|\bUFS\b.*hosp", re.I)),
+    ("educacao", re.compile(r"educa[çc][ãa]o|universidade|instituto federal|\bIF[A-Z]{1,4}\b|\bUF[A-Z]{1,4}\b|escola|professor", re.I)),
+    ("ti", re.compile(r"dataprev|serpro|prodesp|\bTI\b|tecnologia da informa", re.I)),
+]
+
+
+def _sem_acento(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", t or "") if unicodedata.category(c) != "Mn").lower()
+
+
+def _data_qapi(v) -> str | None:
+    """'6 de julho de 2026 às 16h' -> '2026-07-06' (ou None)."""
+    m = re.search(r"(\d{1,2})\s*[º°o]?\s+de\s+([a-z]+)\s+de\s+(\d{4})", _sem_acento(str(v or "")))
+    if not m:
+        iso = re.search(r"(\d{4})-(\d{2})-(\d{2})", str(v or ""))
+        return iso.group(0) if iso else None
+    mes = _MESES.get(m.group(2))
+    if not mes:
+        return None
+    try:
+        return datetime.date(int(m.group(3)), mes, int(m.group(1))).isoformat()
+    except ValueError:
+        return None
+
+
+def _nome(x) -> str:
+    return (x.get("nome") if isinstance(x, dict) else x) or ""
+
+
+def _converter_concurso(c: dict) -> dict:
+    """Formato da QAPI -> campos da nossa tabela `concursos` (mais o que sobra para o resumo)."""
+    orgao = _nome(c.get("orgao")).strip()
+    banca = _nome(c.get("banca")).strip()
+    status = (c.get("status") or "").strip().lower()
+    uf = (c.get("siglaEstado") or "").strip().upper() or ("Nacional" if (c.get("regiao") or "") == "nacional" else "")
+    cargos = [{"nome": str(x)[:200], "escolaridade": "", "vagas": "", "salario": ""} for x in (c.get("cargos") or []) if x][:80]
+    partes = []
+    if c.get("vagas"):
+        partes.append(f"{c['vagas']} vagas")
+    if c.get("requisitos"):
+        partes.append(str(c["requisitos"]))
+    if c.get("remuneracao"):
+        partes.append(f"Remuneração: {c['remuneracao']}")
+    if c.get("validade"):
+        partes.append(f"Validade: {c['validade']}")
+    taxa = str(c.get("taxaInscricao") or "").strip()
+    texto = _sem_acento(orgao + " " + banca)
+    areas = []
+    if _TRABALHISTA.search(orgao + " " + " ".join(cargos[i]["nome"] for i in range(len(cargos)))):
+        areas.append("trabalhista")
+    for area, rx in _AREAS:
+        if rx.search(orgao) and area not in areas:
+            areas.append(area)
+    return {
+        "qapi_id": str(c.get("_id") or ""), "orgao": orgao[:200], "banca": banca, "uf": uf,
+        "areas": areas, "previsto": status in _STATUS_PREVISTO, "status": status,
+        "inscricoes_inicio": _data_qapi(c.get("inicioInscricao")), "inscricoes_fim": _data_qapi(c.get("fimInscricao")),
+        "prova_data": _data_qapi(c.get("dataProva")),
+        "taxa": ("R$ " + taxa) if taxa and not taxa.lower().startswith("r$") else taxa,
+        "cargos": cargos, "edital_url": str(c.get("website") or "").strip()[:600],
+        "resumo": " · ".join(partes)[:1500], "ano": c.get("ano"),
+        "_texto": texto,
+    }
+
+
+def _problemas_concurso(d: dict) -> list[str]:
+    """Só publica sozinho o que está completo e coerente; o resto fica para conferir no painel."""
+    p = []
+    hoje = datetime.date.today().isoformat()
+    if not d["orgao"]:
+        p.append("sem órgão")
+    if not d["banca"]:
+        p.append("sem banca")
+    if not re.match(r"^https?://", d["edital_url"] or ""):
+        p.append("sem link")
+    ini, fim, prova = d["inscricoes_inicio"], d["inscricoes_fim"], d["prova_data"]
+    if d["status"] == "editais publicados":
+        if not (fim or prova):
+            p.append("sem datas")
+        if ini and fim and ini > fim:
+            p.append("inscrição termina antes de começar")
+        if fim and prova and fim > prova:
+            p.append("prova antes do fim das inscrições")
+        antigo = (prova or fim or "9999") < (datetime.date.today() - datetime.timedelta(days=180)).isoformat()
+        if antigo:
+            p.append("concurso antigo")
+    elif d["status"] not in _STATUS_PREVISTO:
+        p.append("situação desconhecida")
+    return p
+
+
+def _chave_nome(t: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", _sem_acento(t))
+
+
+class PedidoConcursos(BaseModel):
+    ano: int | None = None
+    status: str = ""
+    banca: str = ""
+    estado: str = ""
+    desde_pagina: int = Field(1, ge=1)
+    paginas: int = Field(5, ge=1, le=80)    # cada página = 1 cota = 10 concursos
+    simular: bool = True                    # padrão: só mostra o que entraria, sem gravar (as requisições custam do mesmo jeito)
+    publicar: bool = False                  # publica sozinho os que passam na checagem
+
+
+_concursos_prontos = False
+
+
+def preparar_tabela_concursos():
+    global _concursos_prontos
+    if _concursos_prontos:
+        return
+    with pool.connection() as c:
+        c.execute("""create table if not exists qapi_concursos(
+            qapi_id text primary key, concurso_id int, banca text, orgao text, status text, visto_em timestamptz not null default now())""")
+        try:
+            with c.transaction():
+                c.execute("alter table qapi_concursos owner to concursos_app")
+        except Exception:
+            pass
+    _concursos_prontos = True
+
+
+@rota.post("/concursos")
+def importar_concursos(p: PedidoConcursos, request: Request):
+    adm = exigir_admin(request)
+    preparar_tabela_concursos()
+    from concursos import _CAMPOS, _banca, _valores, ConcursoDados  # noqa: E402  (import tardio: evita ciclo com main)
+    existentes = consulta("select id, orgao, banca, edital_url, prova_data, inscricoes_fim from concursos")
+    por_url = {e["edital_url"]: e["id"] for e in existentes if e["edital_url"]}
+    por_nome = [(_chave_nome(e["orgao"]), (e["banca"] or "").lower(), e["id"]) for e in existentes]
+    vistos = {r["qapi_id"] for r in consulta("select qapi_id from qapi_concursos")}
+
+    filtros = {"ano": p.ano, "status": p.status.strip(), "banca": p.banca.strip(), "estado": p.estado.strip()}
+    resumo = {"requisicoes": 0, "lidos": 0, "novos": 0, "repetidos": 0, "publicados": 0, "a_conferir": 0, "total_na_qapi": None,
+              "proxima_pagina": None, "simular": p.simular, "exemplos": [], "motivos": {}}
+    pagina = p.desde_pagina
+    for _ in range(p.paginas):
+        d = _get("concursos", page=pagina, size=10, **filtros)
+        resumo["requisicoes"] += 1
+        resumo["total_na_qapi"] = d.get("total")
+        itens = d.get("concursos") or []
+        for bruto in itens:
+            resumo["lidos"] += 1
+            c = _converter_concurso(bruto)
+            if not c["orgao"]:
+                continue
+            nb = _banca(c["banca"]).lower()
+            chave = _chave_nome(c["orgao"])
+            repetido = (c["qapi_id"] in vistos or (c["edital_url"] and c["edital_url"] in por_url)
+                        or any(b == nb and (n == chave or (len(n) >= 8 and len(chave) >= 8 and (n in chave or chave in n))) for n, b, _ in por_nome))
+            if repetido:
+                resumo["repetidos"] += 1
+                continue
+            problemas = _problemas_concurso(c)
+            publicar = p.publicar and not problemas
+            resumo["novos"] += 1
+            resumo["publicados" if publicar else "a_conferir"] += 1
+            for m in problemas:
+                resumo["motivos"][m] = resumo["motivos"].get(m, 0) + 1
+            if len(resumo["exemplos"]) < 8:
+                resumo["exemplos"].append({k: c[k] for k in ("orgao", "banca", "uf", "status", "inscricoes_fim", "prova_data", "areas")} | {"problemas": problemas})
+            if not p.simular:
+                dados = ConcursoDados(orgao=c["orgao"], banca=c["banca"], uf=c["uf"], areas=c["areas"], previsto=c["previsto"],
+                                      inscricoes_inicio=c["inscricoes_inicio"], inscricoes_fim=c["inscricoes_fim"], prova_data=c["prova_data"],
+                                      taxa=c["taxa"], cargos=c["cargos"], edital_url=c["edital_url"], resumo=c["resumo"],
+                                      publicado=publicar, origem="robo")
+                novo = consulta(f"insert into concursos({_CAMPOS}) values({', '.join(['%s'] * 16)}) returning id", _valores(dados))[0]
+                consulta("insert into qapi_concursos(qapi_id, concurso_id, banca, orgao, status) values(%s,%s,%s,%s,%s) "
+                         "on conflict (qapi_id) do nothing returning qapi_id", (c["qapi_id"], novo["id"], c["banca"], c["orgao"], c["status"]))
+                vistos.add(c["qapi_id"])
+                if c["edital_url"]:
+                    por_url[c["edital_url"]] = novo["id"]
+                por_nome.append((chave, nb, novo["id"]))
+        pagina += 1
+        if not itens or pagina > (d.get("pages") or 0):
+            pagina = None
+            break
+    resumo["proxima_pagina"] = pagina
+    registrar(adm, "importar_qapi_concursos", "concursos", {"filtros": filtros, "resumo": {k: v for k, v in resumo.items() if k != "exemplos"}})
+    return resumo
