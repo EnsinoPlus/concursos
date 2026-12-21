@@ -354,6 +354,19 @@ def preparar_tabela_concursos():
     _concursos_prontos = True
 
 
+_CATALOGOS = {"orgaos", "bancas", "cargos", "materias", "assuntos", "questoes"}
+
+
+@rota.get("/consulta")
+def consulta_catalogo(request: Request, caminho: str, search: str = "", orgao: str = "", banca: str = "", ano: str = "",
+                      cargo: str = "", materia: str = "", page: int = 1):
+    """Leitura de catálogos da QAPI (1 cota por chamada, no máximo 10 itens): serve para descobrir os nomes dos filtros."""
+    exigir_admin(request)
+    if caminho not in _CATALOGOS:
+        raise HTTPException(400, "Caminho não permitido.")
+    return _get(caminho, page=max(1, page), size=10, search=search, orgao=orgao, banca=banca, ano=ano, cargo=cargo, materia=materia)
+
+
 @rota.get("/concursos/status")
 def status_concursos(request: Request):
     exigir_admin(request)
