@@ -87,9 +87,8 @@ const MODULOS = [
 
 // ---------- MENUS (topo no computador, barra embaixo no celular) ----------
 const MENUS = [
-  { id: 'praticar', nome: 'Praticar', icone: 'target', itens: ['questoes', 'flashcards', 'redacao', 'baixadas', 'pegadinhas'] },
-  { id: 'organizar', nome: 'Organizar', icone: 'calendar-days', itens: ['cronograma', 'edital', 'mapa'] },
-  { id: 'acompanhar', nome: 'Acompanhar', icone: 'trophy', itens: ['concursos', 'desempenho', 'recursos'] }
+  { id: 'estudar', nome: 'Estudar', icone: 'target', desc: 'Treinar a matéria: questões, revisão e seu plano de estudos.', itens: ['questoes', 'flashcards', 'cronograma', 'desempenho', 'mapa', 'redacao', 'baixadas', 'pegadinhas'] },
+  { id: 'editais', nome: 'Concursos e editais', icone: 'megaphone', desc: 'Extra para quem já escolheu a prova: concursos abertos, editais e recursos.', itens: ['concursos', 'edital', 'recursos'] }
 ];
 const MAIS_USADAS = ['questoes', 'flashcards', 'edital', 'desempenho'];
 function moduloPorId(id) { return MODULOS.find(m => m.id === id); }
@@ -119,7 +118,7 @@ function itemMenu(id) {
   </button>`;
 }
 function grupoMenu(g, comTitulo) {
-  return `<div>${comTitulo ? `<p class="px-2.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">${g.nome}</p>` : ''}${g.itens.map(itemMenu).join('')}</div>`;
+  return `<div>${comTitulo ? `<p class="px-2.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">${g.nome}</p>` : `<p class="px-2.5 pt-1 pb-2 text-xs font-semibold text-indigo-700 dark:text-yellow-300">${g.desc}</p>`}${g.itens.map(itemMenu).join('')}</div>`;
 }
 function menuDoModulo(id) { const g = MENUS.find(x => x.itens.includes(id)); return g ? g.id : id; }
 function renderMenus() {
@@ -371,6 +370,22 @@ function resumoProgresso() {
 function numeroDestaque(valor, rotulo, cor, corRotulo = 'text-slate-500 dark:text-slate-400') {
   return `<div class="min-w-0"><p class="text-2xl font-extrabold tracking-tight ${cor}">${valor}</p><p class="text-[11px] ${corRotulo}">${rotulo}</p></div>`;
 }
+function cartaoAreaSite(g) {
+  const principal = g.id === 'estudar';
+  const frase = principal ? 'Quero estudar' : 'Concursos e editais';
+  const linhas = g.itens.slice(0, principal ? 4 : 3).map(id => {
+    const m = moduloPorId(id), info = infoModulo(id);
+    return `<button onclick="abrir('${m.id}')" class="w-full text-left flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
+      <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${COR[m.cor] || COR.indigo}"><i data-lucide="${m.icone}" class="w-4 h-4"></i></span>
+      <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-slate-900 dark:text-white">${m.nome}${info ? `<span class="ml-2 text-[10px] font-bold text-indigo-600 dark:text-yellow-300">${info}</span>` : ''}</span><span class="block text-[11px] leading-snug text-slate-600 dark:text-slate-400">${m.desc}</span></span></button>`;
+  }).join('');
+  return `<section class="${CARTAO} !p-5 space-y-2 flex flex-col ${principal ? 'lg:col-span-2 border-2 !border-indigo-600 dark:!border-yellow-400' : ''}">
+    <div class="flex items-center gap-3 pb-1"><span class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${principal ? 'bg-indigo-600 text-yellow-300' : 'bg-slate-200 dark:bg-slate-800 text-indigo-700 dark:text-yellow-300'}"><i data-lucide="${g.icone}" class="w-5 h-5"></i></span>
+      <div class="min-w-0"><h3 class="${principal ? 'text-xl' : 'text-base'} font-extrabold leading-tight text-slate-900 dark:text-white">${frase}${principal ? '' : '<span class="ml-2 align-middle text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-yellow-300 text-indigo-950">Bônus</span>'}</h3><p class="text-xs text-slate-600 dark:text-slate-400">${g.desc}</p></div></div>
+    ${linhas}
+    <button onclick="abrirFolhaMenu('${g.id}')" class="${BOTAO2} mt-auto">Ver tudo em ${g.nome}</button>
+  </section>`;
+}
 function renderInicio() {
   const a = area();
   // No destaque: a área que o aluno escolheu; quem ainda não escolheu vê a área foco do site.
@@ -451,15 +466,7 @@ function renderInicio() {
     ${blocoNovidades()}
     </div>
     ${semAcesso() ? '' : blocoEstudoDeHoje()}
-    <div id="bloco-modulos" class="space-y-3 pt-2 scroll-mt-24">
-      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mais usadas</h3>
-      <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">${MAIS_USADAS.map(atalho).join('')}</div>
-      <button onclick="abrirTodasFerramentas()" class="w-full text-left p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-white/60 dark:hover:bg-slate-900/60 flex items-center gap-3">
-        <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-yellow-300"><i data-lucide="layout-grid" class="w-5 h-5"></i></span>
-        <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-indigo-600 dark:text-yellow-300">Todas as ferramentas</span><span class="block text-xs text-slate-600 dark:text-slate-400">Também: ${outras.join(', ')}.</span></span>
-        <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
-      </button>
-    </div>
+    <div id="bloco-modulos" class="grid lg:grid-cols-3 gap-4 pt-2 scroll-mt-24 items-start">${MENUS.map(cartaoAreaSite).join('')}</div>
     ${breve ? `<p class="text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`;
 }
 

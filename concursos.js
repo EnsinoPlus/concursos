@@ -195,7 +195,7 @@ function paginaConcurso(c) {
     ${datas ? `<div>${titulo('Datas')}${datas}${falta !== null && falta >= 0 ? `<p class="mt-2 rounded-xl bg-indigo-600 dark:bg-yellow-400 text-white dark:text-indigo-950 text-center text-sm font-bold py-2">${falta === 0 ? 'A prova é hoje' : `Faltam ${falta} dia${falta === 1 ? '' : 's'} para a prova`}</p>` : ''}</div>` : ''}
     ${cargos ? `<div>${titulo('Cargos, vagas e salário inicial')}${cargos}</div>` : ''}
     ${c.cidades ? `<div>${titulo('Onde é a prova')}<p class="text-sm">${esc(c.cidades)}</p></div>` : ''}
-    <div class="space-y-2">${titulo('Estudar para este concurso')}
+    <div class="space-y-2">${titulo('Estudar este edital')}
       ${c.edital_url ? atalho('list-checks', 'Estudar pelos tópicos deste edital', `abrirFormEdital(${c.id})`) : ''}
       ${temQuestoes ? atalho('check-square', 'Questões da ' + esc(c.banca) + ' no Caderno', `treinarBancaConcurso(${c.id})`) : ''}
       ${c.banca ? atalho('flame', 'O que mais cai na ' + esc(c.banca) + '', `mapaDoConcurso(${c.id})`) : ''}

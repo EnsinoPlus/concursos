@@ -180,10 +180,10 @@ function blocoBuscaInicio() {
     </div>
     <div class="mt-3.5 flex gap-2 overflow-x-auto max-sm:-mr-4 max-sm:pr-4 sm:flex-wrap sem-barra">
       ${chip('Resolver questões', "abrir('questoes')", 'check-square')}
-      ${chip('Ver concursos', "abrir('concursos')", 'megaphone')}
       ${chip('Montar cronograma', "abrir('cronograma')", 'calendar-days')}
       ${chip('Revisar flashcards', "abrir('flashcards')", 'layers')}
       ${chip('Ver meu desempenho', "abrir('desempenho')", 'trophy')}
+      ${chip('Ver concursos', "abrir('concursos')", 'megaphone')}
     </div>
   </section>`;
 }
