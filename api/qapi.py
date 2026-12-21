@@ -267,6 +267,8 @@ def _converter_concurso(c: dict) -> dict:
     for area, rx in _AREAS:
         if rx.search(orgao) and area not in areas:
             areas.append(area)
+    if not areas and re.search(r"prefeitura|c[âa]mara municipal|munic[ií]pio|fundo municipal|consórcio|consorcio|autarquia municipal|servi[çc]o aut[ôo]nomo", orgao, re.I):
+        areas.append("administrativa")   # prefeituras e câmaras: não aparecem para quem estuda outras áreas
     return {
         "qapi_id": str(c.get("_id") or ""), "orgao": orgao[:200], "banca": banca, "uf": uf,
         "areas": areas, "previsto": status in _STATUS_PREVISTO, "status": status,
