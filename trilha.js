@@ -173,7 +173,7 @@ function tarefaPendenteTrilha() {
   const t = tarefasDeHoje(); if (t.descanso) return null;
   return t.tarefas.find(x => !x.feito && !/concluirTopicoDoDia/.test(x.acao)) || null;
 }
-// "Começar minha trilha" (quadro azul da tela inicial) sempre leva ao cronograma: montar o primeiro ou ver o que já existe.
+// "Começar minha trilha" (quadro azul, só para quem ainda não tem cronograma) leva a montar o cronograma.
 function iniciarTrilha() { abrir('cronograma'); }
 // Abre a próxima tarefa pendente da trilha de hoje (usada depois de terminar uma tarefa).
 function proximaTarefaTrilha() {
@@ -184,18 +184,10 @@ function proximaTarefaTrilha() {
 function blocoContinuar() {
   const e = semAcesso() ? null : estudoParaContinuar();
   if (!e) return '';
-  const pend = tarefaPendenteTrilha();
   if (!meuCronograma() && !semAcesso()) {
     return `<div class="relative mt-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
         <div class="min-w-0 flex-1"><p class="text-xs text-indigo-100">Primeiro passo</p><p class="text-lg font-extrabold leading-tight">Monte seu cronograma</p><p class="text-xs text-indigo-100 mt-0.5">Leva 1 minuto: data da prova, horas por dia e dias da semana.</p></div>
         <button id="btn-continuar" onclick="iniciarTrilha()" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">Começar minha trilha<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
-      </div>`;
-  }
-  if (pend) {
-    const comecou = tarefasDeHoje().tarefas.some(x => x.feito);
-    return `<div class="relative mt-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-        <div class="min-w-0 flex-1"><p class="text-xs text-indigo-100">${comecou ? 'Continue sua trilha de hoje' : 'Sua trilha de hoje'}</p><p class="text-lg font-extrabold leading-tight">Veja seu cronograma</p><p class="text-xs text-indigo-100 mt-0.5">Hoje: ${esc(pend.titulo)}</p></div>
-        <button id="btn-continuar" onclick="iniciarTrilha()" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">${comecou ? 'Continuar minha trilha' : 'Começar minha trilha'}<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
       </div>`;
   }
   const cumprida = !e.descanso && e.feitas >= e.meta;
@@ -204,7 +196,7 @@ function blocoContinuar() {
     : cumprida ? `${e.feitas} questões feitas hoje` : `${e.feitas} de ${e.meta} questões hoje`;
   return `<div class="relative mt-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
         <div class="min-w-0 flex-1"><p class="text-xs text-indigo-100">${chamada}</p><p class="text-lg font-extrabold leading-tight">${esc(MATERIAS[e.materia].nome)}</p><p class="text-xs text-indigo-100 mt-0.5">${texto}</p></div>
-        <button id="btn-continuar" onclick="continuarEstudo('${e.materia}')" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">${e.novo ? 'Começar agora' : cumprida ? 'Fazer mais' : e.feitas ? 'Continuar' : 'Estudar agora'}<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
+        <button id="btn-continuar" onclick="continuarEstudo('${e.materia}')" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">Voltar aos estudos<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
       </div>`;
 }
 
