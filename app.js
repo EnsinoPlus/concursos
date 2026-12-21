@@ -449,7 +449,7 @@ function renderInicio() {
       <div aria-hidden="true" class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-yellow-400/25 blur-2xl"></div>
       <p class="relative text-xs font-semibold text-yellow-300 flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-yellow-300"></span>${data}</p>
       <h2 class="relative text-2xl sm:text-3xl font-extrabold tracking-tight mt-3">${saudacao()}!</h2>
-      <p class="relative text-sm text-indigo-100 mt-1">Área ${esc(a.nome)} · ${totalArea.toLocaleString('pt-BR')} questões para treinar</p>
+      <p class="relative text-sm text-indigo-100 mt-1">Área ${esc(a.nome)}</p>
       <button onclick="trocarArea()" class="md:hidden relative mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-white/15 active:bg-white/25"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Trocar de área<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
       ${blocoContinuar()}
       <div class="numeros-resumo relative grid grid-cols-4 gap-2 sm:gap-4 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-white/20">
