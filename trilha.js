@@ -176,6 +176,8 @@ function tarefaPendenteTrilha() {
 // "Começar minha trilha" (quadro azul, só para quem ainda não tem cronograma) leva a montar o cronograma.
 function iniciarTrilha() { abrir('cronograma'); }
 // Abre a próxima tarefa pendente da trilha de hoje (usada depois de terminar uma tarefa).
+// Abre o Caderno de Questões na matéria do dia (usado por "Começar o estudo de hoje", no Meu cronograma).
+function irAoCaderno() { const e = estudoParaContinuar(); if (e) continuarEstudo(e.materia); else abrir('questoes'); }
 function proximaTarefaTrilha() {
   const t = tarefaPendenteTrilha();
   if (t) { Function(t.acao)(); return; }
@@ -263,7 +265,7 @@ function renderCronograma() {
         <p>Se você faltar um dia, nada acumula: o cronograma segue para a próxima matéria.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button onclick="proximaTarefaTrilha()" class="${BOTAO}"><i data-lucide="play" class="w-4 h-4"></i> Começar o estudo de hoje</button>
+        <button onclick="irAoCaderno()" class="${BOTAO}"><i data-lucide="play" class="w-4 h-4"></i> Começar o estudo de hoje</button>
         <button onclick="estado.editandoCronograma = true; abrir('cronograma')" class="${BOTAO2}"><i data-lucide="settings-2" class="w-4 h-4"></i> Alterar</button>
       </div>
     </div>
