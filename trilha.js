@@ -168,9 +168,27 @@ function continuarEstudo(m) {
   if (temFiltroAvancado() && totalFiltro !== null && !totalCaderno(m)) { aplicarFiltrosCaderno(filtroVazio(), m); return; }
   treinarMateria(m);
 }
+// Primeira tarefa da trilha de hoje que ainda falta (o "Já estudei" do tópico não conta: ele só marca, não abre nada).
+function tarefaPendenteTrilha() {
+  const t = tarefasDeHoje(); if (t.descanso) return null;
+  return t.tarefas.find(x => !x.feito && !/concluirTopicoDoDia/.test(x.acao)) || null;
+}
+function iniciarTrilha() {
+  const t = tarefaPendenteTrilha();
+  if (t) { Function(t.acao)(); return; }
+  const e = estudoParaContinuar(); if (e) continuarEstudo(e.materia);
+}
 function blocoContinuar() {
   const e = semAcesso() ? null : estudoParaContinuar();
   if (!e) return '';
+  const pend = tarefaPendenteTrilha();
+  if (pend) {
+    const comecou = tarefasDeHoje().tarefas.some(x => x.feito);
+    return `<div class="relative mt-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+        <div class="min-w-0 flex-1"><p class="text-xs text-indigo-100">${comecou ? 'Continue sua trilha de hoje' : 'Sua trilha de hoje'}</p><p class="text-lg font-extrabold leading-tight">${esc(pend.titulo)}</p><p class="text-xs text-indigo-100 mt-0.5">${esc(pend.detalhe)}</p></div>
+        <button id="btn-continuar" onclick="iniciarTrilha()" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">${comecou ? 'Continuar minha trilha' : 'Começar minha trilha'}<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
+      </div>`;
+  }
   const cumprida = !e.descanso && e.feitas >= e.meta;
   const chamada = e.novo ? 'Comece por' : cumprida ? 'Meta de hoje cumprida' : e.feitas ? 'Continue de onde parou' : 'Para estudar agora';
   const texto = e.novo ? 'Resolva sua primeira questão' : e.descanso ? 'Hoje é descanso no seu cronograma'
