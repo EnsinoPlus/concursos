@@ -260,7 +260,7 @@ function renderCronograma() {
         <p>Se você faltar um dia, nada acumula: o cronograma segue para a próxima matéria.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button onclick="abrir('inicio')" class="${BOTAO}"><i data-lucide="play" class="w-4 h-4"></i> Ver o estudo de hoje</button>
+        <button onclick="proximaTarefaTrilha()" class="${BOTAO}"><i data-lucide="play" class="w-4 h-4"></i> Começar o estudo de hoje</button>
         <button onclick="estado.editandoCronograma = true; abrir('cronograma')" class="${BOTAO2}"><i data-lucide="settings-2" class="w-4 h-4"></i> Alterar</button>
       </div>
     </div>
