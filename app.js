@@ -459,8 +459,7 @@ function renderInicio() {
     </div>
     ${blocoNovidades()}
     </div>
-    ${semAcesso() ? '' : blocoEstudoDeHoje()}
-    <div id="bloco-modulos" class="grid lg:grid-cols-3 gap-4 pt-2 scroll-mt-24 items-start">${MENUS.map(cartaoAreaSite).join('')}</div>
+    <div id="bloco-modulos" class="scroll-mt-24"></div>
     <div class="lg:max-w-3xl">${baixarENovidade()}</div>
     ${breve ? `<p class="text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`;
 }
@@ -1115,7 +1114,7 @@ const GUIAS = {
   redacao: ['Digite o tema e escreva seu texto.', 'Acompanhe palavras e linhas no contador.', 'Marque a autoavaliação antes de dar o texto por terminado.'],
   edital: ['Abra cada matéria e marque os tópicos que já estudou.', 'A barra mostra quanto do conteúdo você já cobriu.', 'Confira sempre o edital oficial do seu concurso.'],
   simulado: ['Responda questões no Caderno.', 'Volte aqui para ver o aproveitamento por matéria.', 'Use o botão para treinar a matéria mais fraca.'],
-  cronograma: ['Informe a data da prova, as horas por dia e os dias de estudo.', 'Cada dia de estudo tem uma matéria; a cada 6 dias, uma revisão geral.', 'As tarefas de cada dia aparecem em "Estudo de hoje", na página inicial.'],
+  cronograma: ['Informe a data da prova, as horas por dia e os dias de estudo.', 'Cada dia de estudo tem uma matéria; a cada 6 dias, uma revisão geral.', 'As tarefas de cada dia aparecem aqui, em "Estudo de hoje", no topo da página.'],
   desempenho: ['Seus números vêm das questões respondidas.', 'Estude um pouco todo dia para manter a sequência.'],
   pegadinhas: ['Cole um trecho de lei, apostila ou questão.', 'Vermelho: palavras absolutas (sempre, nunca, somente).', 'Amarelo: exceções (salvo, exceto).', 'Azul: prazos e números, que as bancas adoram trocar.'],
   recursos: ['Preencha os dados da questão e seus argumentos.', 'Cite a lei ou a fonte que sustenta o pedido.', 'Gere, revise e copie o texto para o sistema da banca.']

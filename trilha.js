@@ -112,8 +112,8 @@ function blocoAcessoEncerrado() {
 function ehPrimeiroEstudo() { const d = ler(); return !meuCronograma() && !Object.keys(d.respostas || {}).length && !d.passosFechados; }
 function fecharPrimeirosPassos() { const d = ler(); d.passosFechados = true; salvar(d); abrir('inicio'); }
 
-function blocoEstudoDeHoje() {
-  const { c, plano, tarefas, descanso } = tarefasDeHoje(), novo = ehPrimeiroEstudo();
+function blocoEstudoDeHoje(naPaginaCronograma) {
+  const { c, plano, tarefas, descanso } = tarefasDeHoje(), novo = !naPaginaCronograma && ehPrimeiroEstudo();
   const passos = novo ? [
     { titulo: 'Escolher a área', detalhe: `Você escolheu ${area().nome}. Dá para trocar quando quiser.`, feito: true },
     { titulo: 'Montar seu cronograma', detalhe: 'Leva 1 minuto: data da prova, horas por dia e dias da semana.', feito: false, acao: "abrir('cronograma')", botao: 'Montar' },
@@ -138,7 +138,7 @@ function blocoEstudoDeHoje() {
         <p class="text-xs text-indigo-900 dark:text-slate-400 mt-0.5">${sub}</p>
       </div>
       ${novo ? '<button onclick="fecharPrimeirosPassos()" title="Mostrar só o estudo de hoje" aria-label="Mostrar só o estudo de hoje" class="p-2 rounded-lg hover:bg-white/50 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>'
-        : `<button onclick="abrir('cronograma')" class="toque shrink-0 px-3 py-2 rounded-lg bg-white/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="calendar-days" class="w-4 h-4"></i>${c ? 'Meu cronograma' : 'Montar meu cronograma'}</button>`}
+        : naPaginaCronograma ? '' : `<button onclick="abrir('cronograma')" class="toque shrink-0 px-3 py-2 rounded-lg bg-white/60 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="calendar-days" class="w-4 h-4"></i>${c ? 'Meu cronograma' : 'Montar meu cronograma'}</button>`}
     </div>
     ${passos.length ? `<div class="h-2 bg-indigo-950/15 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 dark:bg-yellow-400 rounded-full transition-all" style="width:${pct}%"></div></div>
     <ol class="grid gap-2 lg:gap-3 lg:grid-flow-col lg:auto-cols-fr">${passos.map(linha).join('')}</ol>` : ''}
@@ -190,12 +190,14 @@ function blocoContinuar() {
         <button id="btn-continuar" onclick="iniciarTrilha()" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">Começar minha trilha<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
       </div>`;
   }
+  const hojeT = tarefasDeHoje(), feitasT = hojeT.tarefas.filter(x => x.feito).length;
+  const progresso = hojeT.descanso ? 'Hoje é dia de descanso' : hojeT.tarefas.length ? `Hoje: ${feitasT} de ${hojeT.tarefas.length} tarefas` : '';
   const cumprida = !e.descanso && e.feitas >= e.meta;
   const chamada = e.novo ? 'Comece por' : cumprida ? 'Meta de hoje cumprida' : e.feitas ? 'Continue de onde parou' : 'Para estudar agora';
   const texto = e.novo ? 'Resolva sua primeira questão' : e.descanso ? 'Hoje é descanso no seu cronograma'
     : cumprida ? `${e.feitas} questões feitas hoje` : `${e.feitas} de ${e.meta} questões hoje`;
   return `<div class="relative mt-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-        <div class="min-w-0 flex-1"><p class="text-xs text-indigo-100">${chamada}</p><p class="text-lg font-extrabold leading-tight">${esc(MATERIAS[e.materia].nome)}</p><p class="text-xs text-indigo-100 mt-0.5">${texto}</p></div>
+        <div class="min-w-0 flex-1"><p class="text-xs text-indigo-100">${chamada}</p><p class="text-lg font-extrabold leading-tight">${esc(MATERIAS[e.materia].nome)}</p><p class="text-xs text-indigo-100 mt-0.5">${texto}</p>${progresso ? `<button onclick="abrir('cronograma')" class="toque mt-2 text-xs font-bold text-yellow-300 underline underline-offset-2">${progresso} · ver minha trilha</button>` : ''}</div>
         <button id="btn-continuar" onclick="continuarEstudo('${e.materia}')" class="toque shrink-0 w-full sm:w-auto px-6 py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-indigo-950 text-base font-extrabold inline-flex items-center justify-center gap-2">Voltar aos estudos<i data-lucide="arrow-right" class="w-5 h-5"></i></button>
       </div>`;
 }
@@ -243,6 +245,7 @@ function renderCronograma() {
   document.getElementById('painel').innerHTML = `<div class="space-y-5">
     <div class="${CARTAO} space-y-5">
       ${cabecalhoModulo('Trilha de estudos', 'Meu cronograma', `Área ${esc(a.nome)} · ${c.horas}h por dia · ${c.dias.slice().sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map(d => DIAS_SEMANA[d]).join(', ')}`)}
+      ${semAcesso() ? '' : blocoEstudoDeHoje(true)}
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div class="rounded-xl p-4 bg-indigo-600 text-white"><p class="text-2xl font-extrabold">${restam === null ? '—' : restam < 0 ? '0' : restam}</p><p class="text-[11px] text-indigo-100">${restam === null ? 'sem data de prova' : restam === 1 ? 'dia até a prova' : 'dias até a prova'}</p></div>
         <div class="rounded-xl p-4 bg-yellow-400 text-indigo-950"><p class="text-2xl font-extrabold">${diasEstudoAteProva === null ? ordem.length : Math.max(0, diasEstudoAteProva)}</p><p class="text-[11px]">${diasEstudoAteProva === null ? 'dias para passar por todas as matérias' : 'dias de estudo até a prova'}</p></div>
