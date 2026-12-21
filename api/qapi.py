@@ -207,6 +207,7 @@ import unicodedata
 _MESES = {"janeiro": 1, "fevereiro": 2, "março": 3, "marco": 3, "abril": 4, "maio": 5, "junho": 6, "julho": 7,
           "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
 _STATUS_PREVISTO = {"solicitado", "autorizado", "banca em definição", "banca contratada", "comissão formada", "previsto", "anunciado"}
+_STATUS_ABERTO = {"edital publicado", "editais publicados", "inscrições abertas"}   # os demais (encerradas, provas, resultado...) não entram
 _TRABALHISTA = re.compile(r"\b(TRT|TST|MPT|CSJT)\b|trabalho|AFT\b|auditor.fiscal", re.I)
 _AREAS = [
     ("policial", re.compile(r"pol[ií]cia|\bPM\b|\bPC\b|\bPF\b|\bPRF\b|guarda|bombeiro|seguran[çc]a p[úu]blica|penitenci", re.I)),
@@ -281,26 +282,22 @@ def _converter_concurso(c: dict) -> dict:
 def _problemas_concurso(d: dict) -> list[str]:
     """Só publica sozinho o que está completo e coerente; o resto fica para conferir no painel."""
     p = []
-    hoje = datetime.date.today().isoformat()
     if not d["orgao"]:
         p.append("sem órgão")
     if not d["banca"]:
         p.append("sem banca")
-    if not re.match(r"^https?://", d["edital_url"] or ""):
-        p.append("sem link")
     ini, fim, prova = d["inscricoes_inicio"], d["inscricoes_fim"], d["prova_data"]
-    if d["status"] == "editais publicados":
+    if d["status"] in _STATUS_ABERTO:
         if not (fim or prova):
             p.append("sem datas")
         if ini and fim and ini > fim:
             p.append("inscrição termina antes de começar")
         if fim and prova and fim > prova:
             p.append("prova antes do fim das inscrições")
-        antigo = (prova or fim or "9999") < (datetime.date.today() - datetime.timedelta(days=180)).isoformat()
-        if antigo:
+        if (prova or fim or "9999") < (datetime.date.today() - datetime.timedelta(days=30)).isoformat():
             p.append("concurso antigo")
     elif d["status"] not in _STATUS_PREVISTO:
-        p.append("situação desconhecida")
+        p.append("situação fora do escopo")
     return p
 
 
@@ -355,7 +352,7 @@ def importar_concursos(p: PedidoConcursos, request: Request):
 
     filtros = {"ano": p.ano, "status": p.status.strip(), "banca": p.banca.strip(), "estado": p.estado.strip()}
     resumo = {"requisicoes": 0, "lidos": 0, "novos": 0, "repetidos": 0, "publicados": 0, "a_conferir": 0, "total_na_qapi": None,
-              "proxima_pagina": None, "simular": p.simular, "exemplos": [], "motivos": {}}
+              "proxima_pagina": None, "simular": p.simular, "exemplos": [], "motivos": {}, "ignorados": {}}
     pagina = p.desde_pagina
     for _ in range(p.paginas):
         d = _get("concursos", page=pagina, size=10, **filtros)
@@ -366,6 +363,12 @@ def importar_concursos(p: PedidoConcursos, request: Request):
             resumo["lidos"] += 1
             c = _converter_concurso(bruto)
             if not c["orgao"]:
+                continue
+            if c["status"] not in _STATUS_ABERTO and c["status"] not in _STATUS_PREVISTO:
+                resumo["ignorados"]["fora do escopo (encerrado, provas, resultado...)"] = resumo["ignorados"].get("fora do escopo (encerrado, provas, resultado...)", 0) + 1
+                continue
+            if not c["banca"]:
+                resumo["ignorados"]["sem banca informada"] = resumo["ignorados"].get("sem banca informada", 0) + 1
                 continue
             nb = _banca(c["banca"]).lower()
             chave = _chave_nome(c["orgao"])
