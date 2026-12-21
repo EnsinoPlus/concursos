@@ -466,7 +466,7 @@ function renderInicio() {
 // ---------- QUESTÕES ----------
 function questoesFiltradas() {
   const mats = materiasDaArea();
-  return QUESTOES.filter(q => mats.includes(q.materia) && (estado.filtroMateria === 'todas' || q.materia === estado.filtroMateria));
+  return QUESTOES.filter(q => (estado.filtroMateria === 'todas' ? mats.includes(q.materia) : q.materia === estado.filtroMateria));
 }
 function respostas() { return ler().respostas || {}; }
 function mudarFiltro(v) {
@@ -481,7 +481,7 @@ function renderQuestoes() {
   const todasDaArea = materiasDaArea();
   const filtrando = typeof temFiltroAvancado === 'function' && temFiltroAvancado();
   const totalM = m => filtrando ? totalCaderno(m) : totalDaMateria(m);
-  const mats = todasDaArea.filter(m => totalM(m) > 0 || m === estado.filtroMateria);
+  const mats = (typeof materiasDoSite === 'function' ? materiasDoSite() : todasDaArea).filter(m => totalM(m) > 0 || m === estado.filtroMateria);
   const nCarregadas = m => QUESTOES.filter(q => q.materia === m).length;
   const cargaArea = QUESTOES.filter(q => todasDaArea.includes(q.materia)).length;
   const totalArea = filtrando && totalFiltro != null ? totalFiltro : todasDaArea.reduce((t, m) => t + totalM(m), 0);

@@ -311,7 +311,8 @@ class Busca(BaseModel):
 def buscar_questoes(corpo: Busca, request: Request):
     """Como /api/questoes em lotes, mas com os filtros do Caderno. Também SEM gabarito."""
     exigir_acesso(request)
-    filtros, params = [SQL_AREA], [corpo.area, corpo.area]
+    # Com uma matéria escolhida no filtro, vale qualquer matéria do site (não só as da área do aluno).
+    filtros, params = ([], []) if corpo.materias else ([SQL_AREA], [corpo.area, corpo.area])
     for expr, valores in ((("q.materia"), corpo.materias), (SQL_BANCA, corpo.bancas), (SQL_ORGAO, corpo.orgaos),
                           (SQL_CARGO, corpo.cargos), (SQL_ASSUNTO, corpo.assuntos),
                           ("q.topico", corpo.topicos)):
