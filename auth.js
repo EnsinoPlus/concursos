@@ -465,9 +465,9 @@ function secaoClaude() {
 }
 // Cartão da página inicial de quem já entrou.
 function cartaoClaude() {
-  return `<details class="bg-white/90 dark:bg-slate-900/90 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none group">
+  return `<details open class="bg-white/90 dark:bg-slate-900/90 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none group">
     <summary class="cursor-pointer list-none flex items-center justify-between gap-2">
-      <span><span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Novidade</span><span class="block font-extrabold text-sm mt-0.5">Estude com o Claude ou outra IA</span></span>
+      <span><span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Conector MCP</span><span class="block font-extrabold text-sm mt-0.5">Estude com o Claude ou outra IA</span></span>
       <i data-lucide="chevron-down" class="w-4 h-4 transition group-open:rotate-180"></i>
     </summary>
     <div class="space-y-3 mt-3">

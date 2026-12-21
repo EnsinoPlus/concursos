@@ -310,14 +310,9 @@ function escolherArea(id, destino = 'inicio') {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 let tituloApp = null;   // nome da tela atual, usado na barra de app do celular
-// Botão grande "Baixar Questões" ao lado do cartão Novidade (tela inicial).
+// Cartão do conector MCP na tela inicial (o botão Baixar Questões agora fica na barra de cima).
 function baixarENovidade() {
-  const botao = `<button onclick="irBaixadas('escolher')" class="w-full h-full min-h-[76px] rounded-2xl p-4 flex items-center gap-3 text-left bg-yellow-400 hover:bg-yellow-300 text-indigo-950 shadow-lg shadow-yellow-500/30 ring-2 ring-yellow-300/60 transition-colors">
-    <span class="w-11 h-11 shrink-0 rounded-xl bg-indigo-950 text-yellow-300 flex items-center justify-center"><i data-lucide="download" class="w-6 h-6"></i></span>
-    <span class="min-w-0"><span class="block font-extrabold text-base leading-tight">Baixar Questões</span><span class="block text-[11px] font-semibold text-indigo-950/75 mt-0.5">Estude mesmo sem internet</span></span>
-  </button>`;
-  const novidade = typeof cartaoClaude === 'function' ? cartaoClaude() : '';
-  return `<div class="grid grid-cols-2 gap-3 items-start">${botao}<div class="min-w-0">${novidade}</div></div>`;
+  return typeof cartaoClaude === 'function' ? cartaoClaude() : '';
 }
 function cabecalhoModulo(rotulo, titulo, sub) {
   tituloApp = { rotulo, titulo };
