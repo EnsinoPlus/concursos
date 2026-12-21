@@ -162,7 +162,7 @@ function abrirFolhaMenu(id) { const g = MENUS.find(x => x.id === id); abrirFolha
 function abrirTodasFerramentas() {
   const breve = MODULOS.filter(m => m.grupo === 'breve').map(m => m.nome).join(' e ');
   abrirFolha('Todas as ferramentas', `<div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">${MENUS.map(g => grupoMenu(g, true)).join('')}</div>
-    ${breve ? `<p class="px-2.5 pt-3 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`);
+`);
 }
 // Botão "Área" do topo: sem área, leva à escolha na tela inicial; com área, abre a lista para trocar.
 function trocarArea() {
@@ -461,7 +461,7 @@ function renderInicio() {
     </div>
     <div id="bloco-modulos" class="scroll-mt-24"></div>
     <div class="lg:max-w-3xl">${baixarENovidade()}</div>
-    ${breve ? `<p class="text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`;
+`;
 }
 
 // ---------- QUESTÕES ----------
