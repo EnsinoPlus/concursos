@@ -13,13 +13,26 @@ function meuCronograma() {
   const c = ler().cronograma;
   return c && c.areaId === estado.areaId && Array.isArray(c.dias) && c.dias.length ? c : null;
 }
+// Matérias do cronograma: as disciplinas marcadas; sem nenhuma, as das áreas marcadas; sem nenhuma, as da área do aluno.
+function materiasDeArea(id) {
+  const a = AREAS.find(x => x.id === id); if (!a) return [];
+  return a.so_materias ? a.materias : [...MATERIAS_COMUNS, ...a.materias.filter(m => !MATERIAS_COMUNS.includes(m))];
+}
+function materiasDoCronograma() {
+  const c = meuCronograma();
+  let l;
+  if (c && (c.materias || []).length) l = c.materias;
+  else if (c && (c.areas || []).length) l = [...new Set(c.areas.flatMap(materiasDeArea))];
+  else l = materiasDaArea();
+  return l.filter(m => MATERIAS[m]);
+}
 function dataDe(iso) { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); }
 function diasAte(iso) { return Math.round((dataDe(iso) - dataDe(hoje())) / 86400000); }
 
 // Ordem das matérias no rodízio: as da área valem 2, as básicas valem 1 (rodízio ponderado e intercalado).
 function rodizioMaterias() {
   const a = area(); if (!a) return [];
-  const mats = materiasDaArea().filter(m => MATERIAS[m]);
+  const mats = materiasDoCronograma();
   const peso = m => (MATERIAS[m].comum ? 1 : 2);
   const total = mats.reduce((t, m) => t + peso(m), 0);
   const atual = Object.fromEntries(mats.map(m => [m, 0]));
@@ -55,7 +68,7 @@ function proximoTopico(m) {
   return i < 0 ? null : { i, nome: tops[i] };
 }
 function pontoFraco() {
-  const s = estatisticas(); const mats = materiasDaArea().filter(m => MATERIAS[m]);
+  const s = estatisticas(); const mats = materiasDoCronograma();
   const comDados = mats.filter(m => s[m] && s[m].total >= 5).sort((a, b) => s[a].acertos / s[a].total - s[b].acertos / s[b].total);
   if (comDados.length) return { materia: comDados[0], pct: Math.round(s[comDados[0]].acertos / s[comDados[0]].total * 100) };
   // Empate (aluno novo): começa pela matéria principal da área (Direito do Trabalho na Trabalhista), não pelas básicas como Atualidades.
@@ -147,7 +160,7 @@ function blocoEstudoDeHoje(naPaginaCronograma) {
 // ---------- Continuar estudando (quadro azul do início) ----------
 // Matéria em que o aluno parou: a mais respondida no último dia em que ele resolveu questões.
 function materiaOndeParou() {
-  const r = respostas(), mapa = materiaPorId(), mats = materiasDaArea().filter(m => MATERIAS[m]);
+  const r = respostas(), mapa = materiaPorId(), mats = materiasDoCronograma();
   const dele = Object.entries(r).map(([id, x]) => ({ m: x.materia || mapa[id], data: x.data || '' })).filter(x => mats.includes(x.m));
   if (!dele.length) return null;
   const ultimo = dele.reduce((d, x) => (x.data > d ? x.data : d), ''), n = {};
@@ -166,6 +179,8 @@ function estudoParaContinuar() {
 function continuarEstudo(m) {
   // Um filtro esquecido sem nenhuma questão desta matéria deixaria o caderno vazio: tira o filtro.
   if (temFiltroAvancado() && totalFiltro !== null && !totalCaderno(m)) { aplicarFiltrosCaderno(filtroVazio(), m); return; }
+  const c = meuCronograma();
+  if (c && (c.bancas || []).length) { aplicarFiltrosCaderno({ ...filtroVazio(), bancas: c.bancas }, m); return; }   // as bancas escolhidas no cronograma
   treinarMateria(m);
 }
 // Primeira tarefa da trilha de hoje que ainda falta (o "Já estudei" do tópico não conta: ele só marca, não abre nada).
@@ -232,7 +247,7 @@ function renderCronograma() {
   const restam = c.prova ? diasAte(c.prova) : null;
   const diasEstudoAteProva = c.prova && restam >= 0 ? diasDeEstudoAntes(c, c.prova) - diasDeEstudoAntes(c, hoje()) : null;
   const marcas = marcasEdital();
-  const totalTop = materiasDaArea().reduce((t, m) => t + ((MATERIAS[m] && MATERIAS[m].topicos) || []).length, 0);
+  const totalTop = materiasDoCronograma().reduce((t, m) => t + ((MATERIAS[m] && MATERIAS[m].topicos) || []).length, 0);
   const feitosTop = Object.keys(marcas).filter(k => marcas[k]).length;
   const faltam = Math.max(0, totalTop - feitosTop);
   const diasConteudo = diasEstudoAteProva !== null ? diasEstudoAteProva - Math.floor(diasEstudoAteProva / REVISAO_A_CADA) : null;
@@ -246,7 +261,7 @@ function renderCronograma() {
     </div>`;
   document.getElementById('painel').innerHTML = `<div class="space-y-5">
     <div class="${CARTAO} space-y-5">
-      ${cabecalhoModulo('Trilha de estudos', 'Meu cronograma', `Área ${esc(a.nome)} · ${c.horas}h por dia · ${c.dias.slice().sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map(d => DIAS_SEMANA[d]).join(', ')}`)}
+      ${cabecalhoModulo('Trilha de estudos', 'Meu cronograma', `Área ${esc(a.nome)} · ${c.horas}h por dia · ${c.dias.slice().sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map(d => DIAS_SEMANA[d]).join(', ')}${(c.bancas || []).length ? ' · Bancas: ' + esc(c.bancas.join(', ')) : ''}`)}
       ${semAcesso() ? '' : blocoEstudoDeHoje(true)}
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div class="rounded-xl p-4 bg-indigo-600 text-white"><p class="text-2xl font-extrabold">${restam === null ? '—' : restam < 0 ? '0' : restam}</p><p class="text-[11px] text-indigo-100">${restam === null ? 'sem data de prova' : restam === 1 ? 'dia até a prova' : 'dias até a prova'}</p></div>
@@ -272,24 +287,45 @@ function renderCronograma() {
   </div>`;
 }
 function renderFormCronograma(c) {
-  const v = c || { prova: '', horas: 2, dias: [1, 2, 3, 4, 5] };
+  const v = { areas: [estado.areaId], materias: [], bancas: [], ...(c || { prova: '', horas: 2, dias: [1, 2, 3, 4, 5] }) };
+  if (!(v.areas || []).length) v.areas = [estado.areaId];
+  const dadosBanca = typeof opcoesFiltro !== 'undefined' && opcoesFiltro.dados && opcoesFiltro.area === estado.areaId ? opcoesFiltro.dados : null;
+  if (!dadosBanca && typeof opcoesDaArea === 'function') opcoesDaArea().then(() => { if (estado.modulo === 'cronograma' && (!meuCronograma() || estado.editandoCronograma)) renderFormCronograma(meuCronograma()); }).catch(() => {});
+  const ck = (nome, val, marcado, texto) => `<label class="cursor-pointer"><input type="checkbox" name="${nome}" value="${esc(val)}" ${marcado ? 'checked' : ''} class="peer sr-only">
+      <span class="block text-center px-3 py-2 rounded-xl border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-yellow-400">${esc(texto)}</span></label>`;
+  const listaBancas = dadosBanca ? (dadosBanca.bancas || []).slice(0, 14) : null;
+  const blocoEscolha = `<div class="space-y-2">
+      <p class="text-sm font-bold">1. Quais áreas você quer estudar?</p>
+      <div class="flex flex-wrap gap-2">${AREAS.map(x => ck('area', x.id, v.areas.includes(x.id), x.nome)).join('')}</div>
+    </div>
+    <div class="space-y-2">
+      <p class="text-sm font-bold">2. Quais disciplinas?</p>
+      <div class="flex flex-wrap gap-2">${materiasDoSite().filter(m => totalDaMateria(m) > 0).map(m => ck('materia', m, v.materias.includes(m), MATERIAS[m].nome)).join('')}</div>
+      <p class="text-[11px] text-slate-500">Não marcou nenhuma? O cronograma usa todas as disciplinas das áreas escolhidas.</p>
+    </div>
+    <div class="space-y-2">
+      <p class="text-sm font-bold">3. Quais bancas?</p>
+      ${listaBancas ? `<div class="flex flex-wrap gap-2">${listaBancas.map(b => ck('banca', b.v, v.bancas.includes(b.v), b.v)).join('')}</div>` : '<p class="text-xs text-slate-500">Carregando as bancas...</p>'}
+      <p class="text-[11px] text-slate-500">Não marcou nenhuma? As questões vêm de todas as bancas.</p>
+    </div>`;
   const ch = (d) => `<label class="cursor-pointer"><input type="checkbox" name="dia" value="${d}" ${v.dias.includes(d) ? 'checked' : ''} class="peer sr-only">
       <span class="block text-center px-0.5 sm:px-3 py-2.5 rounded-xl whitespace-nowrap border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-yellow-400">${DIAS_SEMANA[d]}</span></label>`;
   const hr = (h) => `<label class="cursor-pointer"><input type="radio" name="horas" value="${h}" ${Number(v.horas) === h ? 'checked' : ''} class="peer sr-only">
       <span class="block text-center px-3 py-2.5 rounded-xl border text-xs font-bold border-slate-300 dark:border-slate-700 peer-checked:bg-yellow-400 peer-checked:text-indigo-950 peer-checked:border-yellow-400 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500">${h === 4 ? '4h ou mais' : h + 'h'}</span></label>`;
   document.getElementById('painel').innerHTML = `<form onsubmit="salvarCronograma(event)" class="${CARTAO} space-y-6">
-    ${cabecalhoModulo('Trilha de estudos', c ? 'Alterar meu cronograma' : 'Montar meu cronograma', 'Responda três perguntas e o site monta sua semana de estudos com as matérias da sua área.')}
+    ${cabecalhoModulo('Trilha de estudos', c ? 'Alterar meu cronograma' : 'Montar meu cronograma', 'Responda as perguntas e o site monta sua semana de estudos com as áreas, disciplinas e bancas que você escolher.')}
+    ${blocoEscolha}
     <div class="space-y-2">
-      <p class="text-sm font-bold">1. Quando é a sua prova?</p>
+      <p class="text-sm font-bold">4. Quando é a sua prova?</p>
       <input type="date" name="prova" value="${esc(v.prova || '')}" min="${hoje()}" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm">
       <p class="text-[11px] text-slate-500">Ainda não tem data? Deixe em branco: o cronograma roda sem fim até você definir.</p>
     </div>
     <div class="space-y-2">
-      <p class="text-sm font-bold">2. Quanto tempo você tem por dia?</p>
+      <p class="text-sm font-bold">5. Quanto tempo você tem por dia?</p>
       <div class="grid grid-cols-4 gap-2 max-w-md">${[1, 2, 3, 4].map(hr).join('')}</div>
     </div>
     <div class="space-y-2">
-      <p class="text-sm font-bold">3. Em quais dias você estuda?</p>
+      <p class="text-sm font-bold">6. Em quais dias você estuda?</p>
       <div class="grid grid-cols-7 gap-1.5 max-w-lg">${[1, 2, 3, 4, 5, 6, 0].map(ch).join('')}</div>
     </div>
     <p id="erro-cronograma" class="hidden text-xs p-3 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300"></p>
@@ -312,7 +348,9 @@ function salvarCronograma(ev) {
   const d = ler(); const antigo = d.cronograma;
   // Mantém o início se só mudou a data da prova ou as horas, para a ordem das matérias não recomeçar.
   const mesmaBase = antigo && antigo.areaId === estado.areaId && JSON.stringify([...antigo.dias].sort()) === JSON.stringify([...dias].sort());
-  d.cronograma = { areaId: estado.areaId, prova, horas, dias, inicio: mesmaBase ? antigo.inicio : hoje() };
+  const marcados = nome => [...f.querySelectorAll(`input[name=${nome}]:checked`)].map(x => x.value);
+  const areas = marcados('area'), materias = marcados('materia'), bancas = marcados('banca');
+  d.cronograma = { areaId: estado.areaId, areas: areas.length ? areas : [estado.areaId], materias, bancas, prova, horas, dias, inicio: mesmaBase ? antigo.inicio : hoje() };
   salvar(d);
   estado.editandoCronograma = false;
   abrir('cronograma');
