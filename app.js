@@ -455,13 +455,13 @@ function renderInicio() {
       </div>
       ${typeof fraseDoDia === 'function' ? `<p class="relative mt-5 pt-4 border-t border-white/20 text-sm italic text-indigo-100">“${esc(fraseDoDia())}”</p>` : ''}
     </div>
-    ${baixarENovidade()}
     ${typeof blocoMeusConcursos === 'function' ? blocoMeusConcursos() : ''}
     </div>
     ${blocoNovidades()}
     </div>
     ${semAcesso() ? '' : blocoEstudoDeHoje()}
     <div id="bloco-modulos" class="grid lg:grid-cols-3 gap-4 pt-2 scroll-mt-24 items-start">${MENUS.map(cartaoAreaSite).join('')}</div>
+    <div class="lg:max-w-3xl">${baixarENovidade()}</div>
     ${breve ? `<p class="text-xs text-slate-500 flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Em breve: ${breve}</p>` : ''}`;
 }
 
