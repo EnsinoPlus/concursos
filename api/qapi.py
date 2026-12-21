@@ -243,6 +243,15 @@ def _nome(x) -> str:
     return (x.get("nome") if isinstance(x, dict) else x) or ""
 
 
+def _link(v) -> str:
+    u = str(v or "").strip()
+    if not u or " " in u:
+        return ""
+    if re.match(r"^https?://", u, re.I):
+        return u[:600]
+    return ("https://" + u)[:600] if re.match(r"^[\w.-]+\.[a-z]{2,}(/|$)", u, re.I) else ""
+
+
 def _converter_concurso(c: dict) -> dict:
     """Formato da QAPI -> campos da nossa tabela `concursos` (mais o que sobra para o resumo)."""
     orgao = _nome(c.get("orgao")).strip()
@@ -275,7 +284,7 @@ def _converter_concurso(c: dict) -> dict:
         "inscricoes_inicio": _data_qapi(c.get("inicioInscricao")), "inscricoes_fim": _data_qapi(c.get("fimInscricao")),
         "prova_data": _data_qapi(c.get("dataProva")),
         "taxa": ("R$ " + taxa) if taxa and not taxa.lower().startswith("r$") else taxa,
-        "cargos": cargos, "edital_url": str(c.get("website") or "").strip()[:600],
+        "cargos": cargos, "edital_url": _link(c.get("website")),
         "resumo": " · ".join(partes)[:1500], "ano": c.get("ano"),
         "_texto": texto,
     }
@@ -388,17 +397,23 @@ def importar_concursos(p: PedidoConcursos, request: Request):
             if len(resumo["exemplos"]) < 8:
                 resumo["exemplos"].append({k: c[k] for k in ("orgao", "banca", "uf", "status", "inscricoes_fim", "prova_data", "areas")} | {"problemas": problemas})
             if not p.simular:
-                dados = ConcursoDados(orgao=c["orgao"], banca=c["banca"], uf=c["uf"], areas=c["areas"], previsto=c["previsto"],
-                                      inscricoes_inicio=c["inscricoes_inicio"], inscricoes_fim=c["inscricoes_fim"], prova_data=c["prova_data"],
-                                      taxa=c["taxa"], cargos=c["cargos"], edital_url=c["edital_url"], resumo=c["resumo"],
-                                      publicado=publicar, origem="qapi")
-                novo = consulta(f"insert into concursos({_CAMPOS}) values({', '.join(['%s'] * 16)}) returning id", _valores(dados))[0]
-                consulta("insert into qapi_concursos(qapi_id, concurso_id, banca, orgao, status) values(%s,%s,%s,%s,%s) "
-                         "on conflict (qapi_id) do nothing returning qapi_id", (c["qapi_id"], novo["id"], c["banca"], c["orgao"], c["status"]))
-                vistos.add(c["qapi_id"])
-                if c["edital_url"]:
-                    por_url[c["edital_url"]] = novo["id"]
-                por_nome.append((chave, nb, novo["id"]))
+                try:
+                    dados = ConcursoDados(orgao=c["orgao"], banca=c["banca"], uf=c["uf"], areas=c["areas"], previsto=c["previsto"],
+                                          inscricoes_inicio=c["inscricoes_inicio"], inscricoes_fim=c["inscricoes_fim"], prova_data=c["prova_data"],
+                                          taxa=c["taxa"], cargos=c["cargos"], edital_url=c["edital_url"], resumo=c["resumo"],
+                                          publicado=publicar, origem="qapi")
+                    novo = consulta(f"insert into concursos({_CAMPOS}) values({', '.join(['%s'] * 16)}) returning id", _valores(dados))[0]
+                    consulta("insert into qapi_concursos(qapi_id, concurso_id, banca, orgao, status) values(%s,%s,%s,%s,%s) "
+                             "on conflict (qapi_id) do nothing returning qapi_id", (c["qapi_id"], novo["id"], c["banca"], c["orgao"], c["status"]))
+                    vistos.add(c["qapi_id"])
+                    if c["edital_url"]:
+                        por_url[c["edital_url"]] = novo["id"]
+                    por_nome.append((chave, nb, novo["id"]))
+                except Exception as e:
+                    resumo["novos"] -= 1
+                    resumo["publicados" if publicar else "a_conferir"] -= 1
+                    resumo["erros"] = resumo.get("erros", 0) + 1
+                    resumo.setdefault("erros_msg", []).append(f"{c['orgao'][:60]}: {getattr(e, 'detail', None) or str(e)[:120]}")
         pagina += 1
         if not itens or pagina > (d.get("pages") or 0):
             pagina = None
