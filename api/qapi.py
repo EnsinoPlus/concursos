@@ -97,6 +97,7 @@ def converter(q: dict) -> dict | None:
         "cargo": q.get("cargo"),
         "ano": str(q.get("ano") or "") or None,
         "assunto": q.get("assunto"),
+        "prova": str(q.get("prova") or "") or None,
     }
     return {"id": "qapi-" + q["qCode"], "enunciado": enun, "alternativas": alts, "correta": correta,
             "comentario": (q.get("comentario") or "").strip(), "texto": (q.get("texto") or "").strip() or None,
@@ -104,7 +105,9 @@ def converter(q: dict) -> dict | None:
 
 
 class Pedido(BaseModel):
-    materia_qapi: str = Field(min_length=2, max_length=120)
+    materia_qapi: str = Field("", max_length=120)   # vazio + órgão: importa a prova inteira, cada questão na sua matéria
+    orgao: str = ""            # nome completo do órgão na QAPI (ex.: "Tribunal Regional do Trabalho da 24ª Região")
+    cargo: str = ""
     materia: str = ""          # id da matéria no nosso banco; vazio = cria uma com o nome da QAPI
     banca: str = ""
     ano: str = ""
@@ -122,22 +125,32 @@ def importar(p: Pedido, request: Request):
     adm = exigir_admin(request)
     preparar_tabelas()
     nome = p.materia_qapi.strip()
-    filtros = {"materia": nome, "banca": p.banca.strip(), "ano": p.ano.strip()}
+    if len(nome) < 2 and not (p.orgao.strip() or p.banca.strip()):
+        raise HTTPException(400, "Informe a matéria, o órgão ou a banca.")
+    filtros = {"materia": nome, "banca": p.banca.strip(), "ano": p.ano.strip(), "orgao": p.orgao.strip(), "cargo": p.cargo.strip()}
+    filtros = {k: v for k, v in filtros.items() if v}
     chave = json.dumps(filtros, ensure_ascii=False, sort_keys=True)
 
     # Matéria de destino (cria se não existir).
+    def _destino(nome_materia: str) -> str:
+        achada = consulta("select id from materias where lower(nome) = lower(%s)", (nome_materia,))
+        if achada:
+            return achada[0]["id"]
+        novo = _slug(nome_materia, "materias")
+        consulta("insert into materias(id, nome, comum, topicos) values(%s,%s,false,%s) returning id", (novo, nome_materia, Jsonb([])))
+        registrar(adm, "criar_materia", novo, {"origem": "importação QAPI"})
+        return novo
+
     mid = p.materia.strip()
+    por_questao = False
     if mid:
         if not consulta("select 1 from materias where id = %s", (mid,)):
             raise HTTPException(400, "Matéria de destino não encontrada")
+    elif nome:
+        mid = _destino(nome)
     else:
-        achada = consulta("select id from materias where lower(nome) = lower(%s)", (nome,))
-        if achada:
-            mid = achada[0]["id"]
-        else:
-            mid = _slug(nome, "materias")
-            consulta("insert into materias(id, nome, comum, topicos) values(%s,%s,false,%s) returning id", (mid, nome, Jsonb([])))
-            registrar(adm, "criar_materia", mid, {"origem": "importação QAPI"})
+        por_questao = True      # prova/órgão inteiro: cada questão vai para a matéria que a QAPI informa
+    cache_materias: dict[str, str] = {}
 
     cursor = consulta("select proxima_pagina from qapi_importacoes where chave = %s", (chave,))
     pagina = cursor[0]["proxima_pagina"] if cursor else 1
@@ -173,7 +186,13 @@ def importar(p: Pedido, request: Request):
                 except HTTPException:
                     ignoradas += 1  # sem o texto base a questão não faz sentido
                     continue
-            novas.append((q["id"], mid, q["enunciado"], Jsonb(q["alternativas"]), q["correta"], q["comentario"],
+            destino = mid
+            if por_questao:
+                nm = (bruto.get("materia") or "").strip() or "Outras matérias"
+                if nm not in cache_materias:
+                    cache_materias[nm] = _destino(nm)
+                destino = cache_materias[nm]
+            novas.append((q["id"], destino, q["enunciado"], Jsonb(q["alternativas"]), q["correta"], q["comentario"],
                           FONTE, False, q["texto"], Jsonb(q["origem"])))
             existentes.add(q["id"])
         if novas:
@@ -191,10 +210,10 @@ def importar(p: Pedido, request: Request):
                 on conflict (chave) do update set proxima_pagina = excluded.proxima_pagina, paginas = excluded.paginas,
                     total = excluded.total, atualizado_em = now() returning chave""",
              (chave, pagina, paginas_total, total))
-    registrar(adm, "importar_qapi", nome, {"filtros": filtros, "materia": mid, "gravadas": gravadas,
+    registrar(adm, "importar_qapi", nome or p.orgao or p.banca, {"filtros": filtros, "materia": mid or "varias", "gravadas": gravadas,
                                            "repetidas": repetidas, "ignoradas": ignoradas, "cotas": cotas})
     restantes = max(0, (paginas_total or 0) - pagina + 1)
-    return {"materia": mid, "gravadas": gravadas, "repetidas": repetidas, "ignoradas": ignoradas, "cotas": cotas,
+    return {"materia": mid or "varias", "gravadas": gravadas, "repetidas": repetidas, "ignoradas": ignoradas, "cotas": cotas,
             "total_na_qapi": total, "paginas_restantes": restantes}
 
 
