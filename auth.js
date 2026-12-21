@@ -126,20 +126,8 @@ function telaApresentacao(form) {
         </div>
       </div>
     </section>` : '';
-  // Faixa de valor logo abaixo do topo azul, antes dos recursos: o aluno vê o preço sem rolar até os planos.
-  const faixaValor = cobrancaAtiva && m && a ? `
-  <section class="border-y border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/60">
-    <div class="max-w-6xl mx-auto px-5 py-6 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
-      <div>
-        <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Quanto custa</p>
-        <p class="mt-1"><strong class="text-3xl font-extrabold">${real(m)}</strong><span class="text-sm text-slate-600 dark:text-slate-300"> por mês</span><span class="mx-2 text-slate-500 dark:text-slate-300">·</span><span class="text-sm">ou <strong>${real(a)}</strong> por ano${par > 1 ? ` (até ${par}x de ${real(a / par)})` : ''}</span></p>
-      </div>
-      <div class="flex flex-col sm:flex-row items-center gap-3">
-        ${teste ? `<span class="text-sm font-semibold">Teste grátis por ${teste}, sem cartão</span>` : ''}
-        <button onclick="irParaFormulario('criar')" class="${BOTAO}">${teste ? 'Testar grátis' : 'Criar conta'}</button>
-      </div>
-    </div>
-  </section>` : '';
+  // Os planos aparecem também logo abaixo do topo azul, antes dos recursos (cópia sem id: o menu "Planos" leva à seção de baixo).
+  const planosTopo = planos.replace('id="ap-planos" ', '');
   return `
   <header class="sticky top-0 z-10 bg-indigo-600/95 dark:bg-slate-950/90 backdrop-blur-md border-b border-indigo-700 dark:border-slate-800">
     <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-3">
@@ -180,7 +168,7 @@ function telaApresentacao(form) {
     </div>
   </section>
 
-  ${faixaValor}
+  ${planosTopo}
   <section id="ap-recursos" class="max-w-6xl mx-auto px-5 py-14 scroll-mt-16">
     <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Recursos</p>
     <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Tudo o que você precisa num só lugar</h2>
