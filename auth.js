@@ -132,7 +132,7 @@ function telaApresentacao(form) {
     <div class="max-w-6xl mx-auto px-5 py-6 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
       <div>
         <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Quanto custa</p>
-        <p class="mt-1"><strong class="text-3xl font-extrabold">${real(m)}</strong><span class="text-sm text-slate-500"> por mês</span><span class="mx-2 text-slate-400">·</span><span class="text-sm">ou <strong>${real(a)}</strong> por ano${par > 1 ? ` (até ${par}x de ${real(a / par)})` : ''}</span></p>
+        <p class="mt-1"><strong class="text-3xl font-extrabold">${real(m)}</strong><span class="text-sm text-slate-600 dark:text-slate-300"> por mês</span><span class="mx-2 text-slate-500 dark:text-slate-300">·</span><span class="text-sm">ou <strong>${real(a)}</strong> por ano${par > 1 ? ` (até ${par}x de ${real(a / par)})` : ''}</span></p>
       </div>
       <div class="flex flex-col sm:flex-row items-center gap-3">
         ${teste ? `<span class="text-sm font-semibold">Teste grátis por ${teste}, sem cartão</span>` : ''}
