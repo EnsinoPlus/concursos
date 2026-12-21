@@ -261,7 +261,7 @@ def _converter_concurso(c: dict) -> dict:
     taxa = str(c.get("taxaInscricao") or "").strip()
     texto = _sem_acento(orgao + " " + banca)
     areas = []
-    if _TRABALHISTA.search(orgao + " " + " ".join(cargos[i]["nome"] for i in range(len(cargos)))):
+    if _TRABALHISTA.search(orgao):
         areas.append("trabalhista")
     for area, rx in _AREAS:
         if rx.search(orgao) and area not in areas:
@@ -337,6 +337,12 @@ def preparar_tabela_concursos():
     _concursos_prontos = True
 
 
+@rota.get("/concursos/status")
+def status_concursos(request: Request):
+    exigir_admin(request)
+    return _get("concursos/status")   # 1 cota
+
+
 @rota.post("/concursos")
 def importar_concursos(p: PedidoConcursos, request: Request):
     adm = exigir_admin(request)
@@ -380,7 +386,7 @@ def importar_concursos(p: PedidoConcursos, request: Request):
                 dados = ConcursoDados(orgao=c["orgao"], banca=c["banca"], uf=c["uf"], areas=c["areas"], previsto=c["previsto"],
                                       inscricoes_inicio=c["inscricoes_inicio"], inscricoes_fim=c["inscricoes_fim"], prova_data=c["prova_data"],
                                       taxa=c["taxa"], cargos=c["cargos"], edital_url=c["edital_url"], resumo=c["resumo"],
-                                      publicado=publicar, origem="robo")
+                                      publicado=publicar, origem="qapi")
                 novo = consulta(f"insert into concursos({_CAMPOS}) values({', '.join(['%s'] * 16)}) returning id", _valores(dados))[0]
                 consulta("insert into qapi_concursos(qapi_id, concurso_id, banca, orgao, status) values(%s,%s,%s,%s,%s) "
                          "on conflict (qapi_id) do nothing returning qapi_id", (c["qapi_id"], novo["id"], c["banca"], c["orgao"], c["status"]))
