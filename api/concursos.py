@@ -123,6 +123,16 @@ def listar_concursos():
     return {"concursos": saida}
 
 
+@rota.get("/api/concursos/{cid}/conteudo")
+def conteudo_do_concurso(cid: int):
+    """Disciplinas e conteúdo programático do concurso (importados da QAPI), quando existirem."""
+    try:
+        linha = consulta("select dados from concurso_conteudo where concurso_id = %s", (cid,))
+    except Exception:
+        return {"dados": []}
+    return {"dados": linha[0]["dados"] if linha else []}
+
+
 # ---------- Rotas da equipe ----------
 def _admin(request: Request):
     from admin import exigir_admin  # import tardio: admin.py importa main.py

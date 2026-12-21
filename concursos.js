@@ -109,7 +109,7 @@ function listaOuOutros() {
 function renderConcursos() {
   if (!conc.lista && !conc.carregando && !conc.erro) { carregarConcursos(); return; }
   const pn = document.getElementById('painel');
-  if (conc.aberto && conc.lista) { const c = conc.lista.find(x => x.id === conc.aberto); if (c) { pn.innerHTML = paginaConcurso(c); icones(); return; } conc.aberto = null; }
+  if (conc.aberto && conc.lista) { const c = conc.lista.find(x => x.id === conc.aberto); if (c) { pn.innerHTML = paginaConcurso(c); icones(); carregarConteudoConcurso(c.id); return; } conc.aberto = null; }
   const chip = (sel, texto, acao) => `<button onclick="${acao}" class="toque px-3 py-1.5 rounded-full text-xs font-bold border ${sel ? 'border-indigo-600 bg-indigo-600 text-white dark:border-yellow-300 dark:bg-yellow-300 dark:text-indigo-950' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'}">${texto}</button>`;
   const a = area(), ufs = (conc.lista || []).some(ehNacional) ? [...UFS].sort() : [...new Set((conc.lista || []).map(c => (c.uf || '').toUpperCase()).filter(Boolean))].sort();
   const topo = `${cabecalhoModulo('Concursos', 'Concursos abertos e previstos', 'Datas, vagas, salários e cidades de prova, tirados do edital oficial.')}
@@ -174,6 +174,25 @@ function cartaoConcurso(c) {
     <span class="flex flex-wrap gap-1.5 mt-2">${marcas}</span></button>`;
 }
 
+// Disciplinas e conteúdo programático (vêm da QAPI; só existem para alguns concursos). Carrega ao abrir o concurso.
+const conteudoConc = {};
+async function carregarConteudoConcurso(id) {
+  const alvo = () => document.getElementById('conc-conteudo');
+  if (!alvo()) return;
+  try {
+    if (!conteudoConc[id]) conteudoConc[id] = (await pegar(`/concursos/${id}/conteudo`)).dados || [];
+  } catch (e) { return; }
+  const el = alvo(); const dados = conteudoConc[id];
+  if (!el || !dados.length) return;
+  const linhas = dados.map(d => {
+    const info = [d.questoes ? `${d.questoes} questões` : '', d.peso ? `peso ${d.peso}` : ''].filter(Boolean).join(' · ');
+    const tops = (d.topicos || []).map(t => `<li class="${t.pai ? 'ml-4 ' : ''}text-xs text-slate-700 dark:text-slate-300">${esc(t.nome)}</li>`).join('');
+    return tops ? `<details class="rounded-xl border border-slate-200 dark:border-slate-800 p-3"><summary class="cursor-pointer text-sm font-semibold flex flex-wrap justify-between gap-2"><span>${esc(d.materia)}</span><span class="text-xs font-normal text-slate-500">${info}</span></summary><ul class="mt-2 space-y-1 list-disc pl-5">${tops}</ul></details>`
+      : `<div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-sm font-semibold flex flex-wrap justify-between gap-2"><span>${esc(d.materia)}</span><span class="text-xs font-normal text-slate-500">${info}</span></div>`;
+  }).join('');
+  el.innerHTML = `<p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Disciplinas e conteúdo programático</p><div class="space-y-2">${linhas}</div><p class="text-[11px] text-slate-500 mt-2">Disciplinas e conteúdo fornecidos por QAPI, sem conferência da equipe. Confirme no edital oficial.</p>`;
+}
+
 function paginaConcurso(c) {
   const linha = (rot, val) => val ? `<div class="flex justify-between gap-4 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 text-sm"><span class="text-slate-500">${rot}</span><span class="font-semibold text-right">${val}</span></div>` : '';
   const insc = c.inscricoes_inicio && c.inscricoes_fim ? `${dataConc(c.inscricoes_inicio)} a ${dataConc(c.inscricoes_fim)}` : c.inscricoes_fim ? 'até ' + dataConc(c.inscricoes_fim) : '';
@@ -196,6 +215,7 @@ function paginaConcurso(c) {
     ${c.resumo ? `<p class="text-sm text-slate-700 dark:text-slate-300">${esc(c.resumo)}</p>` : ''}
     ${datas ? `<div>${titulo('Datas')}${datas}${falta !== null && falta >= 0 ? `<p class="mt-2 rounded-xl bg-indigo-600 dark:bg-yellow-400 text-white dark:text-indigo-950 text-center text-sm font-bold py-2">${falta === 0 ? 'A prova é hoje' : `Faltam ${falta} dia${falta === 1 ? '' : 's'} para a prova`}</p>` : ''}</div>` : ''}
     ${cargos ? `<div>${titulo('Cargos, vagas e salário inicial')}${cargos}</div>` : ''}
+    <div id="conc-conteudo"></div>
     ${c.cidades ? `<div>${titulo('Onde é a prova')}<p class="text-sm">${esc(c.cidades)}</p></div>` : ''}
     <div class="space-y-2">${titulo('Estudar este edital')}
       ${c.edital_url ? atalho('list-checks', 'Estudar pelos tópicos deste edital', `abrirFormEdital(${c.id})`) : ''}

@@ -463,3 +463,80 @@ def importar_concursos(p: PedidoConcursos, request: Request):
     resumo["proxima_pagina"] = pagina
     registrar(adm, "importar_qapi_concursos", "concursos", {"filtros": filtros, "resumo": {k: v for k, v in resumo.items() if k != "exemplos"}})
     return resumo
+
+
+# ---------- Disciplinas e conteúdo programático dos concursos ----------
+# GET /api/disciplinas?concurso=<id da QAPI> traz as disciplinas da prova (nº de questões, peso, nota mínima) e
+# GET /api/conteudos?disciplina=<id> os tópicos de cada uma. Guardamos só nome, código e ordem dos tópicos (as apostilas em PDF
+# que a QAPI linka são conteúdo de terceiros e ficam de fora). Cada requisição = 1 cota (R$ 0,01).
+_conteudo_pronto = False
+
+
+def preparar_tabela_conteudo():
+    global _conteudo_pronto
+    if _conteudo_pronto:
+        return
+    with pool.connection() as c:
+        c.execute("""create table if not exists concurso_conteudo(
+            concurso_id int primary key, dados jsonb not null default '[]', atualizado_em timestamptz not null default now())""")
+        try:
+            with c.transaction():
+                c.execute("alter table concurso_conteudo owner to concursos_app")
+        except Exception:
+            pass
+    _conteudo_pronto = True
+
+
+class PedidoConteudo(BaseModel):
+    max_concursos: int = Field(20, ge=1, le=100)
+    max_requisicoes: int = Field(150, ge=1, le=600)   # teto de gasto da rodada (1 requisição = 1 cota)
+
+
+@rota.post("/conteudo-concursos")
+def importar_conteudo(p: PedidoConteudo, request: Request):
+    adm = exigir_admin(request)
+    preparar_tabela_conteudo()
+    preparar_tabela_concursos()
+    fila = consulta("""select q.qapi_id, q.concurso_id from qapi_concursos q
+                       left join concurso_conteudo k on k.concurso_id = q.concurso_id
+                       where k.concurso_id is null and q.concurso_id is not null order by q.concurso_id limit %s""", (p.max_concursos,))
+    resumo = {"requisicoes": 0, "concursos": 0, "com_dados": 0, "disciplinas": 0, "topicos": 0, "restam": 0, "parou_por_teto": False}
+    for item in fila:
+        if resumo["requisicoes"] >= p.max_requisicoes:
+            resumo["parou_por_teto"] = True
+            break
+        dados = []
+        for pagina in (1, 2, 3):
+            d = _get("disciplinas", page=pagina, size=10, concurso=item["qapi_id"])
+            resumo["requisicoes"] += 1
+            lista = d if isinstance(d, list) else (d.get("disciplinas") or [])
+            for disc in lista:
+                nome = (disc.get("materia") or "").strip()
+                if not nome:
+                    continue
+                topicos = []
+                for pg in (1, 2, 3):
+                    if resumo["requisicoes"] >= p.max_requisicoes:
+                        break
+                    cont = _get("conteudos", page=pg, size=10, disciplina=disc.get("_id"))
+                    resumo["requisicoes"] += 1
+                    itens = cont if isinstance(cont, list) else (cont.get("conteudos") or [])
+                    topicos += [{"codigo": (x.get("codigo") or "")[:20], "nome": (x.get("nome") or "").strip()[:300],
+                                 "ordem": x.get("ordem"), "pai": bool(x.get("parent"))} for x in itens if (x.get("nome") or "").strip()]
+                    if len(itens) < 10:
+                        break
+                dados.append({"materia": nome[:120], "questoes": disc.get("numeroQuestoes"), "peso": disc.get("peso"),
+                              "nota_minima": disc.get("notaMinima"), "topicos": sorted(topicos, key=lambda t: (t["ordem"] is None, t["ordem"] or 0))})
+                resumo["disciplinas"] += 1
+                resumo["topicos"] += len(topicos)
+            if len(lista) < 10:
+                break
+        consulta("""insert into concurso_conteudo(concurso_id, dados) values(%s,%s)
+                    on conflict (concurso_id) do update set dados = excluded.dados, atualizado_em = now() returning concurso_id""",
+                 (item["concurso_id"], Jsonb(dados)))
+        resumo["concursos"] += 1
+        resumo["com_dados"] += 1 if dados else 0
+    resumo["restam"] = consulta("""select count(*) n from qapi_concursos q left join concurso_conteudo k on k.concurso_id = q.concurso_id
+                                   where k.concurso_id is null and q.concurso_id is not null""")[0]["n"]
+    registrar(adm, "importar_qapi_conteudo", "concursos", resumo)
+    return resumo
