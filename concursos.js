@@ -4,7 +4,7 @@
 // Os da área do aluno aparecem primeiro. "Estudar para este concurso" liga com o Caderno,
 // o Mapa de Calor e o Cronograma. Carregue depois de app.js, filtros.js e mapa.js.
 // =====================================================================
-const conc = { lista: null, carregando: false, erro: false, aberto: null, todosCargos: false, filtro: 'abertos', uf: '', todasAreas: false };
+const conc = { lista: null, carregando: false, erro: false, aberto: null, todosCargos: false, filtro: 'abertos', uf: '', todasAreas: false, areaId: '' };
 const SITUACAO_CONC = {
   aberto: ['Inscrições abertas', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'],
   em_breve: ['Inscrições em breve', 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'],
@@ -70,7 +70,8 @@ function totalVagas(c) { let t = 0, ok = false; (c.cargos || []).forEach(g => { 
 function etiquetaConc(c) { const [t, cor] = SITUACAO_CONC[c.situacao] || ['', '']; return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${cor}">${t}</span>`; }
 
 function abrirConcurso(id) { if (typeof acomp !== 'undefined') acomp.falha = ''; conc.aberto = id; conc.todosCargos = false; renderConcursos(); scrollTo({ top: 0, behavior: 'smooth' }); }
-function filtrarConcursos(campo, v) { conc[campo] = v; renderConcursos(); }
+function filtrarConcursos(campo, v) { conc[campo] = v; if (campo === 'areaId') conc.todasAreas = false; renderConcursos(); }
+const areaDosConcursos = () => AREAS.find(x => x.id === (conc.areaId || estado.areaId)) || null;
 
 function etiquetaTipo(c) {
   const t = { residencia: 'Residência', temporario: 'Vaga temporária' }[c.tipo];
@@ -81,7 +82,8 @@ const ehNacional = c => /^(nacional|br|brasil)$/i.test((c.uf || '').trim());
 const nomeUf = c => ehNacional(c) ? 'Nacional' : c.uf || '';
 function listaFiltradaConc(todasAreas = conc.todasAreas, filtro = conc.filtro) {
   let l = conc.lista || [];
-  if (!todasAreas && estado.areaId) l = l.filter(c => !c.areas.length || c.areas.includes(estado.areaId));
+  const alvo = conc.areaId || estado.areaId;
+  if (!todasAreas && alvo) l = l.filter(c => !c.areas.length || c.areas.includes(alvo));
   if (conc.uf) l = l.filter(c => ehNacional(c) || (c.uf || '').toUpperCase() === conc.uf);
   const grupo = { abertos: ['aberto', 'suspenso'], previstos: ['previsto', 'em_breve'], encerrados: ['encerrado', 'realizado', 'cancelado'] }[filtro];
   if (grupo) l = l.filter(c => grupo.includes(c.situacao));
@@ -95,7 +97,7 @@ function listaFiltradaConc(todasAreas = conc.todasAreas, filtro = conc.filtro) {
 // Nada no filtro escolhido: em vez de página vazia, mostra o mais próximo que existir, avisando o que é.
 function listaOuOutros() {
   const l = listaFiltradaConc(); if (l.length) return [l, ''];
-  const a = area(), daArea = !conc.todasAreas && a, sit = { abertos: ' com inscrições abertas', previstos: ' previsto ou em breve', encerrados: ' encerrado' }[conc.filtro] || '';
+  const a = areaDosConcursos(), daArea = !conc.todasAreas && a, sit = { abertos: ' com inscrições abertas', previstos: ' previsto ou em breve', encerrados: ' encerrado' }[conc.filtro] || '';
   const falta = `Nenhum concurso${daArea ? ' da área ' + esc(a.nome) : ''}${sit}${conc.uf ? ' em ' + esc(conc.uf) : ''} agora.`;
   for (const [todas, filtro, texto] of [[false, 'todos', 'Veja os outros da sua área:'], [true, conc.filtro, 'Veja os de outras áreas:'], [true, 'todos', 'Veja os outros concursos do site:']]) {
     if ((!daArea && !todas) || (todas === conc.todasAreas && filtro === conc.filtro)) continue;
@@ -116,7 +118,7 @@ function renderConcursos() {
       <label class="text-xs font-bold text-slate-500">Estado
         <select onchange="filtrarConcursos('uf', this.value)" class="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-white">
           <option value="">Todos</option>${ufs.map(u => `<option ${u === conc.uf ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
-      ${a ? `<div class="text-xs font-bold text-slate-500">Área<div class="mt-1 flex flex-wrap gap-2">${chip(!conc.todasAreas, esc(a.nome), "filtrarConcursos('todasAreas', false)")}${chip(conc.todasAreas, 'Todas as áreas', "filtrarConcursos('todasAreas', true)")}</div></div>` : ''}
+      <div class="sm:col-span-2 text-xs font-bold text-slate-500">Área<div class="mt-1 flex flex-wrap gap-2">${chip(conc.todasAreas || !(conc.areaId || estado.areaId), 'Todas', "filtrarConcursos('todasAreas', true)")}${AREAS.map(x => chip(!conc.todasAreas && (conc.areaId || estado.areaId) === x.id, esc(x.nome), `filtrarConcursos('areaId', '${x.id}')`)).join('')}</div></div>
     </div>`;
   let corpo;
   if (conc.carregando || (!conc.lista && !conc.erro)) corpo = '<p class="text-sm text-slate-500 flex items-center gap-2"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando os concursos...</p>';
