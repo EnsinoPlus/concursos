@@ -1266,11 +1266,13 @@ async function carregarQuestoesArea() {
   if (estado.modulo === 'questoes') abrir('questoes');
   try {
     while (QUESTOES.length < TETO_QUESTOES) {
-      const lote = filtrandoCaderno() ? await loteFiltrado(inicioArea, null) : await pegar(`/questoes?area=${encodeURIComponent(estado.areaId)}&limite=${LOTE_QUESTOES}&inicio=${inicioArea}&semente=${estado.semente}`);
+      // Matéria escolhida que não é da área do aluno: carrega essa matéria (o filtro mostra todas as do site).
+      const fora = estado.filtroMateria !== 'todas' && !materiasDaArea().includes(estado.filtroMateria) ? estado.filtroMateria : null;
+      const lote = filtrandoCaderno() ? await loteFiltrado(inicioArea, fora) : await pegar(fora ? `/questoes?materia=${encodeURIComponent(fora)}&limite=${LOTE_QUESTOES}&inicio=${inicioArea}&semente=${estado.semente}` : `/questoes?area=${encodeURIComponent(estado.areaId)}&limite=${LOTE_QUESTOES}&inicio=${inicioArea}&semente=${estado.semente}`);
       if (id !== cargaId) return;   // o aluno trocou de área no meio da carga
       if (!lote.questoes.length) break;
       acrescentarQuestoes(lote.questoes); inicioArea += lote.questoes.length;
-      if (inicioArea >= (filtrandoCaderno() ? totalFiltro : lote.total)) break;
+      if (inicioArea >= (filtrandoCaderno() && !fora ? totalFiltro : lote.total)) break;
     }
     aplicarGabaritos();
     await completarGabaritos();
