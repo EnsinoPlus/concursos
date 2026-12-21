@@ -182,6 +182,19 @@ function telaApresentacao(form) {
     </div>
   </section>
 
+  <section id="ap-diferenciais" class="max-w-6xl mx-auto px-5 pb-14 scroll-mt-16">
+    <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Diferenciais</p>
+    <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Por que escolher o Ensino Plus</h2>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-8">
+      ${recurso('scale', 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300', 'Feito para o concurso trabalhista', 'Foco em TRT, TST, MPT e Auditoria-Fiscal do Trabalho, com as outras áreas também.')}
+      ${recurso('message-circle', 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300', 'Estude conversando com o Claude', 'Conecte sua conta e resolva questões, revise flashcards e veja o estudo de hoje direto na conversa.')}
+      ${recurso('calendar-days', 'bg-yellow-100 text-yellow-800 dark:bg-yellow-400/15 dark:text-yellow-300', 'Cronograma com o estudo do dia', 'Você diz a data da prova, as bancas e as disciplinas. Todo dia o site mostra o que fazer.')}
+      ${recurso('megaphone', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300', 'Editais direto das bancas', 'Datas, vagas, salários e cidades de prova lidos dos editais oficiais, com aviso quando o edital muda.')}
+      ${recurso('flame', 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300', 'Saiba o que mais cai', 'Mapa de calor por banca e estatísticas do seu acerto por tópico, para estudar o que pesa mais.')}
+      ${recurso('wallet', 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300', 'Preço que cabe no bolso', `Preço de um lanche por mês, sem compromisso${teste ? `, e ${teste} grátis para testar, sem cartão` : ''}.`)}
+    </div>
+  </section>
+
   <section id="ap-como" class="bg-white/70 dark:bg-slate-900/50 border-y border-slate-200 dark:border-slate-800 scroll-mt-16">
     <div class="max-w-6xl mx-auto px-5 py-14">
       <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Como funciona</p>
