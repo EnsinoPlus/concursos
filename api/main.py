@@ -620,6 +620,8 @@ app.include_router(_robo.rota)
 try:
     _robo.preparar_tabelas()
     _retificacoes.preparar_tabelas()
+    import documentos as _documentos
+    _documentos.preparar_tabelas()
     _robo.iniciar()
 except Exception as _e:
     print("Aviso: robô de concursos não preparado agora:", _e)

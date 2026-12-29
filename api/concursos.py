@@ -115,11 +115,13 @@ def listar_concursos():
         from concursos where publicado order by coalesce(prova_data, inscricoes_fim, '2999-01-01'), orgao""")
     from retificacoes import por_concurso  # import tardio: retificacoes.py importa este módulo
     mudancas, saida = por_concurso([c["id"] for c in linhas]), []
+    from documentos import por_concurso as documentos_por_concurso
+    docs = documentos_por_concurso([c["id"] for c in linhas])
     for c in linhas:
         d, m = _saida(c), mudancas[c["id"]]
         if m["parada"] and d["situacao"] != "realizado":
             d["situacao"] = m["parada"]
-        saida.append({**d, "retificacoes": m["lista"]})
+        saida.append({**d, "retificacoes": m["lista"], "documentos": docs[c["id"]]})
     return {"concursos": saida}
 
 

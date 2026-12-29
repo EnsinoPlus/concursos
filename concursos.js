@@ -158,6 +158,18 @@ function quadroMudancas(c) {
     ${l.length > 1 ? `<details class="text-xs"><summary class="cursor-pointer font-bold">Mudanças anteriores (${l.length - 1})</summary><div class="mt-2 space-y-3">${l.slice(1).map(x => `<div><p class="font-bold">${dataConc(x.data)} · ${esc(x.titulo || 'Retificação')}</p>${x.conferindo ? '<p>Em conferência.</p>' : itensMudanca(x) || `<p>${esc(x.resumo || '')}</p>`}${link(x)}</div>`).join('')}</div></details>` : ''}</div>`;
 }
 
+// Gabaritos, resultados e convocações achados na página da banca (api/documentos.py).
+const TIPOS_DOC = [['gabarito', 'Gabaritos'], ['resultado', 'Resultados'], ['convocacao', 'Convocações e locais de prova']];
+function quadroDocumentos(c) {
+  const todos = c.documentos || []; if (!todos.length) return '';
+  const item = d => `<a href="${attr(d.url)}" target="_blank" rel="noopener" class="toque flex items-center gap-3 py-2 text-sm"><i data-lucide="file-text" class="w-4 h-4 shrink-0 text-indigo-600 dark:text-yellow-300"></i><span class="min-w-0 break-words">${esc(d.titulo || 'Documento oficial')}${d.data ? `<span class="block text-xs text-slate-500">${dataConc(d.data)}</span>` : ''}</span></a>`;
+  const grupos = TIPOS_DOC.map(([tipo, nome]) => {
+    const l = todos.filter(d => d.tipo === tipo); if (!l.length) return '';
+    return `<details class="rounded-xl border border-slate-200 dark:border-slate-800 p-3"><summary class="cursor-pointer text-sm font-semibold">${nome} (${l.length})</summary><div class="mt-2">${l.map(item).join('')}</div></details>`;
+  }).join('');
+  return `<div><p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Andamento do concurso</p><div class="space-y-2">${grupos}</div><p class="text-[11px] text-slate-500 mt-2">Links para os documentos publicados pela banca. Confira também na página oficial.</p></div>`;
+}
+
 function cartaoConcurso(c) {
   const vagas = totalVagas(c), cargos = (c.cargos || []).map(g => g.nome).slice(0, 2).join(', ');
   const fim = c.situacao === 'aberto' && c.inscricoes_fim ? diasAte(c.inscricoes_fim) : null;
@@ -215,6 +227,7 @@ function paginaConcurso(c) {
     ${c.resumo ? `<p class="text-sm text-slate-700 dark:text-slate-300">${esc(c.resumo)}</p>` : ''}
     ${datas ? `<div>${titulo('Datas')}${datas}${falta !== null && falta >= 0 ? `<p class="mt-2 rounded-xl bg-indigo-600 dark:bg-yellow-400 text-white dark:text-indigo-950 text-center text-sm font-bold py-2">${falta === 0 ? 'A prova é hoje' : `Faltam ${falta} dia${falta === 1 ? '' : 's'} para a prova`}</p>` : ''}</div>` : ''}
     ${cargos ? `<div>${titulo('Cargos, vagas e salário inicial')}${cargos}</div>` : ''}
+    ${quadroDocumentos(c)}
     <div id="conc-conteudo"></div>
     ${c.cidades ? `<div>${titulo('Onde é a prova')}<p class="text-sm">${esc(c.cidades)}</p></div>` : ''}
     <div class="space-y-2">${titulo('Estudar este edital')}

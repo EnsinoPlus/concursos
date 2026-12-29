@@ -27,6 +27,7 @@ from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+import documentos as docs_concurso
 import retificacoes
 from main import consulta, pool
 
@@ -412,7 +413,7 @@ PAGINA_SIMPLES = ("FCC", "FGV", "Quadrix", "IBFC", "Fundatec", "Consulplan")
 
 def _completar_documentos(documentos: dict, fontes: dict):
     """Concurso publicado que não está mais (ou ainda) na lista da banca: lê a página dele direto, para não perder mudanças."""
-    for c in retificacoes._acompanhados():
+    for c in retificacoes._acompanhados() + docs_concurso.acompanhados():
         par = (c["fonte"], c["chave"])
         if par in documentos or c["fonte"] not in PAGINA_SIMPLES or "erro" in fontes.get(c["fonte"], {"erro": 1}) or not c["pagina"]:
             continue
@@ -521,6 +522,7 @@ def _rodada(Edital, extrair, _valores, _CAMPOS, ConcursoDados) -> dict:
     try:
         _completar_documentos(documentos, resumo["fontes"])
         retificacoes.registrar(documentos)
+        resumo["documentos_novos"] = docs_concurso.registrar(documentos)
         lidas = retificacoes.ler_pendentes(limite, TRABALHISTA)
         resumo["retificacoes"] = lidas["itens"]
         limite -= lidas["lidas"]
