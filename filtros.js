@@ -26,8 +26,8 @@ function materiasDoSite() {
   const outras = Object.keys(MATERIAS).filter(m => !daArea.includes(m)).sort((a, b) => MATERIAS[a].nome.localeCompare(MATERIAS[b].nome, 'pt-BR'));
   return [...daArea, ...outras];
 }
-// Fora da área do aluno, as listas escondem as matérias genéricas ("Conhecimentos ...") e as quase vazias.
-function materiaNaLista(m) { return materiasDaArea().includes(m) || (!/^conhecimento/.test(m) && totalDaMateria(m) >= 10); }
+// Fora da área do aluno, as listas escondem as matérias quase vazias e os "Conhecimentos ..." genéricos (ficam os específicos e os do cargo).
+function materiaNaLista(m) { return materiasDaArea().includes(m) || (/^conhecimentos(especificos|docargo)/.test(m) || (!/^conhecimento/.test(m) && totalDaMateria(m) >= 10)); }
 function temFiltroAvancado() { return contarFiltros() > 0; }
 function totalCaderno(m) { return temFiltroAvancado() ? (porMateriaFiltro[m] || 0) : totalDaMateria(m); }
 
