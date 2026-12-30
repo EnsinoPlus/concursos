@@ -40,6 +40,8 @@ function htmlNovidades() {
   if (!conc.lista) return '<p class="text-sm text-slate-500 flex items-center gap-2 py-4"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando os concursos...</p>';
   const l = novidadesConcursos();
   if (!l.length) return '<p class="text-sm text-slate-600 dark:text-slate-400 py-2">Nenhuma inscrição aberta ou marcada agora. Toque em "Ver todos" para consultar os outros concursos.</p>';
+  // Órgão com mais de um edital (um por cargo): o nome sozinho fica igual, então o cartão diz o cargo.
+  const qualCargo = c => (conc.lista.filter(x => x.orgao === c.orgao).length > 1 && (c.cargos || [])[0] || {}).nome || '';
   const linha = ({ c, abre, dias, daArea }) => {
     const cor = abre ? (dias <= 3 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-100')
       : dias <= 2 ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200' : dias <= 7 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200';
@@ -48,6 +50,7 @@ function htmlNovidades() {
     return `<button onclick="conc.aberto = ${c.id}; abrir('concursos')" class="toque w-full py-3 flex items-center gap-3.5 text-left group">
       <span class="w-16 shrink-0 rounded-xl py-1.5 flex flex-col items-center text-[11px] font-semibold leading-tight ${cor}">${quadro}</span>
       <span class="min-w-0"><strong class="block text-[15px] leading-snug text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-yellow-300 break-words">${esc(c.orgao)}</strong>
+      ${qualCargo(c) ? `<span class="block text-xs font-bold text-slate-700 dark:text-slate-300 break-words">${esc(qualCargo(c))}</span>` : ''}
       <span class="block text-xs text-slate-600 dark:text-slate-400 mt-0.5">${daArea ? '<span class="font-bold text-indigo-600 dark:text-yellow-300">Da sua área</span> · ' : ''}${abre ? `Inscrições de ${dataConc(c.inscricoes_inicio).slice(0, 5)} a ${dataConc(c.inscricoes_fim).slice(0, 5)}` : `Inscrições até ${dataConc(c.inscricoes_fim).slice(0, 5)}`}</span>
       ${seloMudanca(c) ? `<span class="block mt-1">${seloMudanca(c)}</span>` : ''}</span></button>`;
   };
@@ -118,7 +121,7 @@ function renderConcursos() {
       <label class="text-xs font-bold text-slate-500">Estado
         <select onchange="filtrarConcursos('uf', this.value)" class="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-white">
           <option value="">Todos</option>${ufs.map(u => `<option ${u === conc.uf ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
-      <div class="sm:col-span-2 text-xs font-bold text-slate-500">Área<div class="mt-1 flex flex-wrap gap-2">${chip(conc.todasAreas || !(conc.areaId || estado.areaId), 'Todas', "filtrarConcursos('todasAreas', true)")}${AREAS.map(x => chip(!conc.todasAreas && (conc.areaId || estado.areaId) === x.id, esc(x.nome), `filtrarConcursos('areaId', '${x.id}')`)).join('')}</div></div>
+      <div class="sm:col-span-2 text-xs font-bold text-slate-500">Área<div class="mt-1 flex flex-wrap gap-2">${chip(conc.todasAreas || !(conc.areaId || estado.areaId), 'Todas', "filtrarConcursos('todasAreas', true)")}${AREAS.filter(x => !x.so_materias).map(x => chip(!conc.todasAreas && (conc.areaId || estado.areaId) === x.id, esc(x.nome), `filtrarConcursos('areaId', '${x.id}')`)).join('')}</div></div>
     </div>`;
   let corpo;
   if (conc.carregando || (!conc.lista && !conc.erro)) corpo = '<p class="text-sm text-slate-500 flex items-center gap-2"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando os concursos...</p>';

@@ -26,6 +26,8 @@ function materiasDoSite() {
   const outras = Object.keys(MATERIAS).filter(m => !daArea.includes(m)).sort((a, b) => MATERIAS[a].nome.localeCompare(MATERIAS[b].nome, 'pt-BR'));
   return [...daArea, ...outras];
 }
+// Fora da área do aluno, as listas escondem as matérias genéricas ("Conhecimentos ...") e as quase vazias.
+function materiaNaLista(m) { return materiasDaArea().includes(m) || (!/^conhecimento/.test(m) && totalDaMateria(m) >= 10); }
 function temFiltroAvancado() { return contarFiltros() > 0; }
 function totalCaderno(m) { return temFiltroAvancado() ? (porMateriaFiltro[m] || 0) : totalDaMateria(m); }
 
@@ -140,7 +142,7 @@ function desenharPainel() {
   const caixa = pf.closest('[role=dialog]'), rolagem = caixa ? caixa.scrollTop : 0;
   const o = opcoesFiltro.dados, f = rascunho;
   const opcao = (sel, texto, n, acao, radio) => `<button onclick="${acao}" class="toque inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border text-left ${sel ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-slate-900 dark:text-white' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'}"><i data-lucide="${radio ? (sel ? 'circle-dot' : 'circle') : (sel ? 'check-square' : 'square')}" class="w-3.5 h-3.5 shrink-0 ${sel ? 'text-indigo-600 dark:text-yellow-300' : ''}"></i>${texto}${n != null ? ` <span class="opacity-60">${n}</span>` : ''}</button>`;
-  const mats = materiasDoSite().filter(m => totalDaMateria(m) > 0);
+  const mats = materiasDoSite().filter(m => totalDaMateria(m) > 0 && materiaNaLista(m));
   const anos = o.anos.map(a => a.v);
   const selAno = (campo, rot) => `<label class="flex-1 text-[11px] font-bold text-slate-500">${rot}<select onchange="rascunho.${campo} = this.value ? +this.value : null; desenharPainel(); contarRascunho()" class="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2 text-sm font-semibold text-slate-900 dark:text-white"><option value="">Qualquer</option>${anos.map(a => `<option ${+a === f[campo] ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
   pf.innerHTML = `<div class="px-2.5">

@@ -47,7 +47,8 @@ function renderEstatisticas() {
   const pct = l => l.length ? Math.round(l.filter(x => x.acertou).length / l.length * 100) : null;
   const acerto = pct(r), acertoAntes = pct(antes), seq = sequenciaDias();
   const num = (rot, val, ic) => `<div class="p-3 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-3"><i data-lucide="${ic}" class="w-5 h-5 shrink-0 text-indigo-600 dark:text-indigo-400"></i><div class="min-w-0"><strong class="block text-lg leading-tight font-mono">${val}</strong><span class="block text-[11px] text-slate-500 font-semibold leading-tight">${rot}</span></div></div>`;
-  const delta = acerto != null && acertoAntes != null ? acerto - acertoAntes : null;
+  // Com poucas respostas a comparação engana (1 questão vale 100 pontos): só aparece com 10 ou mais em cada período.
+  const delta = r.length >= 10 && antes.length >= 10 ? acerto - acertoAntes : null;
   const resumo = `<div class="grid grid-cols-2 gap-2">
     ${num('questões respondidas', r.length.toLocaleString('pt-BR'), 'check-square')}
     ${num('de acerto', acerto == null ? '—' : acerto + '%', 'target')}

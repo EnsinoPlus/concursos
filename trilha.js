@@ -296,11 +296,16 @@ function renderFormCronograma(c) {
   const listaBancas = dadosBanca ? (dadosBanca.bancas || []).slice(0, 14) : null;
   const blocoEscolha = `<div class="space-y-2">
       <p class="text-sm font-bold">1. Quais áreas você quer estudar?</p>
-      <div class="flex flex-wrap gap-2">${AREAS.map(x => ck('area', x.id, v.areas.includes(x.id), x.nome)).join('')}</div>
+      <div class="flex flex-wrap gap-2">${AREAS.filter(x => !x.so_materias || v.areas.includes(x.id)).map(x => ck('area', x.id, v.areas.includes(x.id), x.nome)).join('')}</div>
     </div>
     <div class="space-y-2">
       <p class="text-sm font-bold">2. Quais disciplinas?</p>
-      <div class="flex flex-wrap gap-2">${materiasDoSite().filter(m => totalDaMateria(m) > 0).map(m => ck('materia', m, v.materias.includes(m), MATERIAS[m].nome)).join('')}</div>
+      ${(() => {
+        const todas = materiasDoSite().filter(m => totalDaMateria(m) > 0 && materiaNaLista(m)), minhas = materiasDaArea();
+        const caixas = l => `<div class="flex flex-wrap gap-2">${l.map(m => ck('materia', m, v.materias.includes(m), MATERIAS[m].nome)).join('')}</div>`;
+        const outras = todas.filter(m => !minhas.includes(m));
+        return caixas(todas.filter(m => minhas.includes(m))) + `<details ${outras.some(m => v.materias.includes(m)) ? 'open' : ''}><summary class="cursor-pointer text-xs font-bold text-indigo-600 dark:text-yellow-300 py-1">Ver outras matérias (${outras.length})</summary><div class="pt-2">${caixas(outras)}</div></details>`;
+      })()}
       <p class="text-[11px] text-slate-500">Não marcou nenhuma? O cronograma usa todas as disciplinas das áreas escolhidas.</p>
     </div>
     <div class="space-y-2">

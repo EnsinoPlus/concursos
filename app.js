@@ -482,7 +482,7 @@ function renderQuestoes() {
   const todasDaArea = materiasDaArea();
   const filtrando = typeof temFiltroAvancado === 'function' && temFiltroAvancado();
   const totalM = m => filtrando ? totalCaderno(m) : totalDaMateria(m);
-  const mats = (typeof materiasDoSite === 'function' ? materiasDoSite() : todasDaArea).filter(m => totalM(m) > 0 || m === estado.filtroMateria);
+  const mats = (typeof materiasDoSite === 'function' ? materiasDoSite() : todasDaArea).filter(m => (totalM(m) > 0 && (typeof materiaNaLista !== 'function' || materiaNaLista(m))) || m === estado.filtroMateria);
   const nCarregadas = m => QUESTOES.filter(q => q.materia === m).length;
   const cargaArea = QUESTOES.filter(q => todasDaArea.includes(q.materia)).length;
   const totalArea = filtrando && totalFiltro != null ? totalFiltro : todasDaArea.reduce((t, m) => t + totalM(m), 0);
@@ -492,7 +492,7 @@ function renderQuestoes() {
   const filtro = `${typeof barraFiltros === 'function' ? barraFiltros() : ''}<div class="space-y-1.5"><label class="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 flex-wrap">Matéria:
     <select onchange="mudarFiltro(this.value)" class="text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">
       <option value="todas" ${estado.filtroMateria === 'todas' ? 'selected' : ''}>${filtrando ? 'Todas com estes filtros' : 'Todas da minha área'} (${cargaArea} de ${totalArea})</option>
-      ${mats.map(m => `<option value="${m}" ${estado.filtroMateria === m ? 'selected' : ''}>${MATERIAS[m].nome} (${nCarregadas(m)} de ${totalM(m)})</option>`).join('')}
+      ${[['Minha área', mats.filter(m => todasDaArea.includes(m))], ['Outras matérias', mats.filter(m => !todasDaArea.includes(m))]].filter(g => g[1].length).map(([g, l]) => `<optgroup label="${g}">${l.map(m => `<option value="${m}" ${estado.filtroMateria === m ? 'selected' : ''}>${MATERIAS[m].nome} (${nCarregadas(m) ? nCarregadas(m) + ' de ' : ''}${totalM(m)})</option>`).join('')}</optgroup>`).join('')}
     </select></label>
     ${faltam || estado.carregandoQuestoes ? `<p class="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">${estado.carregandoQuestoes ? 'Carregando questões...' : `Carregadas ${cargaAtual} de ${totalAtual}. A cada visita a sala sorteia um conjunto novo.`}
       ${faltam && !estado.carregandoQuestoes ? `<button onclick="carregarMaisQuestoes()" class="toque font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Carregar mais ${Math.min(LOTE_QUESTOES, totalAtual - cargaAtual)}</button>` : ''}</p>` : ''}</div>`;

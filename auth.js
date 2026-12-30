@@ -153,7 +153,7 @@ function telaApresentacao(form) {
         <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] mt-5">Seu plano de estudos para concursos, <span class="text-yellow-300">pronto para cada dia</span>.</h1>
         <p class="text-base text-indigo-100 mt-4 max-w-xl">Questões, flashcards, edital verticalizado e um cronograma que diz o que estudar hoje. Tudo num só lugar, no computador ou no celular.</p>
         <ul class="mt-6 space-y-2.5 text-sm">
-          ${['Mais de 1.600 questões de provas anteriores', 'Cronograma montado a partir da data da sua prova', 'Seu progresso salvo na conta, em qualquer aparelho'].map(t => `<li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-yellow-400 text-indigo-950 flex items-center justify-center shrink-0"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>${t}</li>`).join('')}
+          ${['Mais de 24 mil questões de concursos', 'Cronograma montado a partir da data da sua prova', 'Seu progresso salvo na conta, em qualquer aparelho'].map(t => `<li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-yellow-400 text-indigo-950 flex items-center justify-center shrink-0"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>${t}</li>`).join('')}
         </ul>
         ${teste ? `<p class="mt-6 text-sm font-bold text-yellow-300">Teste grátis por ${teste}, sem cartão.</p>` : ''}
       </div>
