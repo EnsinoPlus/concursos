@@ -75,6 +75,40 @@ _DEPENDE_DE_IMAGEM = re.compile(
     r"|\b(na|da|pela|pelo|nesta|nessa) (figura|imagem|charge|tirinha|ilustra\w+|gr[áa]fico)\b", re.I)
 
 
+_OBJ = r"(figura|imagem|imagens|ilustra\w+|gr[áa]fico|charge|tirinha|cartum|quadrinho|infogr\w+|mapa|diagrama|circuito|esquema|fluxograma|organograma|planilha|desenho|[íi]cone|bot[ãa]o)s?"
+_CITA_FIGURA = re.compile(
+    # "observe a figura", "analise o diagrama abaixo", "considere o circuito"
+    r"\b(observe|analise|considere|veja|examine)\b( atentamente)? (o |a |os |as )?(seguintes? )?" + _OBJ + r"\b(?![^.:?]{0,25}\b(de|da|do) [A-Z]?\w+ (é|são)\b)[^.?:]{0,40}\b(abaixo|acima|a seguir|seguintes?|precedentes?|apresentad\w+|mostrad\w+)\b"
+    r"|\b" + _OBJ + r" (abaixo|acima|a seguir|precedentes?|apresentad[oa]s?|mostrad[oa]s?|ao lado)\b"
+    r"|\b(seguinte|referid[oa]) (figura|imagem|diagrama|circuito|esquema|planilha|mapa|gr[áa]fico)\b"
+    r"|\b(na|da|pela|pelo|nesta|nessa|desta|dessa) (figura|imagem|charge|tirinha|ilustra\w+)\b"
+    r"|\b(a|as) figuras? (\d+ )?(ilustra|apresenta|mostra|representa|indica|exibe)m?\b"
+    r"|\b(com base n[oa]|analisando [oa]) (circuito|diagrama)\b"
+    r"|\bno circuito (abaixo|a seguir)|\bcircuito (apresentado|a seguir|abaixo)"
+    r"|\bver figura\b|\bfigura (\d+|[IVX]+)\b"
+    r"|\bcircuito( \w+){0,2} (apresentado|precedente|mostrado)|\bsequ[êe]ncia de figuras|\bfigura em forma de"
+    r"|\b(primeiro|segundo|[úu]ltimo) quadrinho|\bobserve o mapa|\ba tirinha\b", re.I)
+# "tabela a seguir": com os dados escritos o enunciado é longo; curto, a tabela não veio.
+_TABELA_CITADA = re.compile(r"\btabelas? (a seguir|abaixo|acima|precedentes?)|\b(seguinte|referida) tabela", re.I)
+_ALTERNATIVA_EM_FIGURA = re.compile(r"^\W*(figura|imagem|gr[áa]fico|diagrama|curva)\b[^.]{0,20}$|\[(figura|imagem|curva|diagrama)|\((ver )?(figura|imagem)|figura da alternativa|ver imagem", re.I)
+_TABELA_NO_TEXTO = re.compile(r"(\|[^|\n]*){4,}")
+
+_APOIO_TRANSCRITO = re.compile(r"\[(tirinha|tira |transcri)|quadr(inho|o) ?1\b", re.I)
+# "[Planilha: A1=99, B1=98 ...]": a figura veio descrita por escrito.
+_TRANSCRICAO = re.compile(r"\[[^\]]{70,}\]")
+
+def depende_de_imagem(enunciado, alternativas, apoio=""):
+    if any(_ALTERNATIVA_EM_FIGURA.search(str(a)) for a in alternativas):
+        return True
+    if _APOIO_TRANSCRITO.search(apoio):   # a tirinha/figura veio descrita no texto de apoio
+        return False
+    if _TABELA_NO_TEXTO.search(enunciado) or _TRANSCRICAO.search(enunciado):   # veio escrita junto
+        return False
+    if _TABELA_CITADA.search(enunciado) and len(enunciado) < 220:
+        return True
+    return bool(_CITA_FIGURA.search(enunciado))
+
+
 def converter(q: dict) -> dict | None:
     """Transforma uma questão da QAPI no formato do banco. Devolve None se estiver incompleta."""
     enun = (q.get("enunciado") or "").strip()
@@ -90,6 +124,8 @@ def converter(q: dict) -> dict | None:
         return None
     if _DEPENDE_DE_IMAGEM.search(enun):
         return None   # a QAPI não envia a imagem: a questão ficaria sem sentido
+    if depende_de_imagem(enun, alts.values(), q.get("texto") or ""):
+        return None
     origem = {
         "qcode": q["qCode"],
         "banca": q.get("siglaBanca") or q.get("banca"),
