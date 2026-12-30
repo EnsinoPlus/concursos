@@ -76,7 +76,7 @@ function telaEscolherPacote() {
   return `${cabecalhoModulo('Praticar sem internet', 'Baixar questões', 'As questões ficam guardadas dentro do site, neste aparelho.')}
   <div class="space-y-5">
     <div>${titulo('1. Matérias')}
-      <div class="flex flex-wrap gap-2">${mats.map(m => opcao(off.materias.has(m), `<i data-lucide="${off.materias.has(m) ? 'check-square' : 'square'}" class="w-4 h-4 ${off.materias.has(m) ? 'text-indigo-600 dark:text-yellow-300' : ''}"></i>${esc(MATERIAS[m].nome)} <span class="text-[10px] opacity-60">${totalDaMateria(m)}</span>`, `alternarMateriaPacote('${m}')`)).join('')}</div>
+      <div class="flex flex-wrap gap-2">${mats.map(m => opcao(off.materias.has(m), `<i data-lucide="${off.materias.has(m) ? 'check-square' : 'square'}" class="w-4 h-4 ${off.materias.has(m) ? 'text-indigo-600 dark:text-yellow-300' : ''}"></i>${esc(MATERIAS[m].nome)} <span class="text-[10px] opacity-60">${totalDaMateria(m).toLocaleString('pt-BR')}</span>`, `alternarMateriaPacote('${m}')`)).join('')}</div>
       <button onclick="todasMateriasPacote()" class="mt-2 text-xs font-semibold text-indigo-600 dark:text-yellow-300 underline">${off.materias.size === mats.length ? 'Desmarcar todas' : 'Marcar todas'}</button>
     </div>
     <div>${titulo('2. Quantas questões')}

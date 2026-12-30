@@ -123,7 +123,7 @@ function desenharBusca() {
   const materias = mats.filter(m => MATERIAS[m] && casaBusca(MATERIAS[m].nome, palavras)).slice(0, 4)
     .map(m => `<button onclick="irBuscaMateria('${m}')" class="${ITEM_BUSCA}">
       <strong class="block text-sm text-slate-900 dark:text-white">${realcar(MATERIAS[m].nome, palavras)}</strong>
-      <span class="text-xs text-slate-600 dark:text-slate-400">${totalDaMateria(m)} questões · ${MATERIAS[m].topicos.length} tópicos no edital · toque para treinar</span></button>`);
+      <span class="text-xs text-slate-600 dark:text-slate-400">${totalDaMateria(m).toLocaleString('pt-BR')} questões · ${MATERIAS[m].topicos.length} tópicos no edital · toque para treinar</span></button>`);
   const topicos = [];
   mats.forEach(m => (MATERIAS[m] ? MATERIAS[m].topicos : []).forEach((t, i) => { if (casaBusca(t, palavras)) topicos.push({ m, t, i }); }));
   const marcas = typeof marcasEdital === 'function' ? marcasEdital() : {};
@@ -143,12 +143,12 @@ function desenharBusca() {
   else if (busca.carregando) rodapeQuestoes = '<p class="text-xs text-slate-500 p-1 flex items-center gap-2"><i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i>Procurando nas questões...</p>';
   else if (busca.erro) rodapeQuestoes = `<p class="text-xs text-rose-600 p-1">${esc(busca.erro)}</p>`;
   else if (!busca.questoes.length) rodapeQuestoes = '<p class="text-xs text-slate-500 p-1">Nenhuma questão com essas palavras.</p>';
-  else if (busca.total > busca.questoes.length) rodapeQuestoes = `<p class="text-xs text-slate-500 p-1">Mostrando ${busca.questoes.length} de ${busca.total}. Acrescente palavras para achar mais rápido.</p>`;
+  else if (busca.total > busca.questoes.length) rodapeQuestoes = `<p class="text-xs text-slate-500 p-1">Mostrando ${busca.questoes.length.toLocaleString('pt-BR')} de ${busca.total.toLocaleString('pt-BR')}. Acrescente palavras para achar mais rápido.</p>`;
   const r = respostas();
   const itensQuestoes = busca.carregando ? [] : busca.questoes.map((q, i) => `<button onclick="irBuscaQuestao(${i})" class="${ITEM_BUSCA}">
       <span class="flex flex-wrap items-center gap-x-2 text-[11px] font-bold text-indigo-700 dark:text-indigo-400 mb-1">${esc(q.materia_nome)}${q.fonte ? `<span class="font-normal text-slate-500">${esc(q.fonte)}</span>` : ''}${r[q.id] ? '<span class="text-emerald-600">· já respondida</span>' : ''}</span>
       <span class="block text-sm text-slate-800 dark:text-slate-200">${realcar(trechoBusca(q.enunciado, palavras), palavras)}</span></button>`);
-  const tituloQ = `Questões${busca.total ? ` (${busca.total})` : ''}`;
+  const tituloQ = `Questões${busca.total ? ` (${busca.total.toLocaleString('pt-BR')})` : ''}`;
   const html = [
     grupoBusca('Concursos', 'megaphone', itensConcursos),
     grupoBusca('Ferramentas', 'compass', ferramentas),

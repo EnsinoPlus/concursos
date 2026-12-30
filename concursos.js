@@ -184,7 +184,7 @@ function cartaoConcurso(c) {
   ].join('');
   return `<button onclick="abrirConcurso(${c.id})" class="toque w-full text-left p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-yellow-300">
     <span class="flex items-start justify-between gap-3"><span class="min-w-0"><strong class="block text-sm text-slate-900 dark:text-white">${esc(c.orgao)}</strong>
-      <span class="block text-xs text-slate-600 dark:text-slate-400 mt-0.5">${[c.banca, nomeUf(c), cargos, vagas ? vagas + ' vagas' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
+      <span class="block text-xs text-slate-600 dark:text-slate-400 mt-0.5">${[c.banca, nomeUf(c), cargos, vagas ? vagas.toLocaleString('pt-BR') + ' vagas' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
       <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 text-slate-400 mt-0.5"></i></span>
     <span class="flex flex-wrap gap-1.5 mt-2">${marcas}</span></button>`;
 }
