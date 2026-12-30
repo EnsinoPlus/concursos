@@ -155,6 +155,8 @@ def importar(p: Pedido, request: Request):
     cursor = consulta("select proxima_pagina from qapi_importacoes where chave = %s", (chave,))
     pagina = cursor[0]["proxima_pagina"] if cursor else 1
     existentes = {r["id"] for r in consulta("select id from questoes where id like %s", ("qapi-%",))}
+    if consulta("select to_regclass('questoes_ocultas') is not null as tem")[0]["tem"]:   # tiradas do ar não voltam
+        existentes |= {r["id"] for r in consulta("select id from questoes_ocultas")}
     textos_salvos = {r["codigo"] for r in consulta("select codigo from textos_base")}
     gravadas = repetidas = ignoradas = cotas = 0
     total = paginas_total = None
