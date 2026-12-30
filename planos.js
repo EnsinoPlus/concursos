@@ -58,9 +58,12 @@ function renderPlanos() {
     ${botao(id)}
   </div>`;
 
+  const situacao = situacaoDoPlano(atual, validade, ass);
+  // Sem nada embaixo do título, a linha divisória e o respiro ficam sobrando.
+  const titulo = cabecalhoModulo('Planos', 'Escolha seu plano', 'Os dois planos dão o mesmo acesso. No anual você paga menos por mês.');
   painel.innerHTML = `<div class="space-y-5">
-    <div class="${CARTAO}">${cabecalhoModulo('Planos', 'Escolha seu plano', 'Os dois planos dão o mesmo acesso. No anual você paga menos por mês.')}
-      ${situacaoDoPlano(atual, validade, ass)}
+    <div class="${CARTAO}">${situacao ? titulo : titulo.replace(/pb-4 border-b [^"]*mb-5/, '')}
+      ${situacao}
     </div>
     <div class="grid sm:grid-cols-2 gap-6 pt-2">
       ${cartao('mensal', 'Mensal', m, ['Sem compromisso: cancele quando quiser.', 'Pix automático, Pix de um mês ou cartão.'], false)}

@@ -208,6 +208,12 @@ async function carregarConteudoConcurso(id) {
   el.innerHTML = `<p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Disciplinas e conteúdo programático</p><div class="space-y-2">${linhas}</div><p class="text-[11px] text-slate-500 mt-2">Disciplinas e conteúdo fornecidos por QAPI, sem conferência da equipe. Confirme no edital oficial.</p>`;
 }
 
+// "1" → "1 vaga"; "700 (537 homens...)" → "700 vagas (537 homens...)"; "Cadastro reserva" fica como está.
+function textoVagas(v) {
+  const t = String(v || '').trim(), m = t.match(/^(\d+)(?![\d.,])(.*)$/);
+  if (!m || /vaga/i.test(t)) return t;
+  return `${Number(m[1]).toLocaleString('pt-BR')} ${Number(m[1]) === 1 ? 'vaga' : 'vagas'}${m[2]}`;
+}
 function paginaConcurso(c) {
   const linha = (rot, val) => val ? `<div class="flex justify-between gap-4 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 text-sm"><span class="text-slate-500">${rot}</span><span class="font-semibold text-right">${val}</span></div>` : '';
   const insc = c.inscricoes_inicio && c.inscricoes_fim ? `${dataConc(c.inscricoes_inicio)} a ${dataConc(c.inscricoes_fim)}` : c.inscricoes_fim ? 'até ' + dataConc(c.inscricoes_fim) : '';
@@ -216,13 +222,13 @@ function paginaConcurso(c) {
   const datas = [linha('Inscrições', insc), linha('Pedido de isenção da taxa até', dataConc(c.isencao_fim)), linha('Taxa', esc(c.taxa)), linha('Prova objetiva', dataConc(c.prova_data))].join('');
   const listaCargos = c.cargos || [], mostrar = conc.todosCargos ? listaCargos : listaCargos.slice(0, 6);
   const cargos = mostrar.map(g => `<div class="flex justify-between gap-4 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 text-sm">
-    <span class="min-w-0"><span class="font-semibold">${esc(g.nome)}</span><span class="block text-xs text-slate-500">${[g.escolaridade, g.vagas ? g.vagas + ' vaga(s)' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
+    <span class="min-w-0"><span class="font-semibold">${esc(g.nome)}</span><span class="block text-xs text-slate-500">${[g.escolaridade, textoVagas(g.vagas)].filter(Boolean).map(esc).join(' · ')}</span></span>
     <span class="font-bold text-right max-w-[45%] break-words">${esc(g.salario).replace(/R\$ /g, () => 'R$&nbsp;')}</span></div>`).join('')
     + (listaCargos.length > 6 && !conc.todosCargos ? `<button onclick="conc.todosCargos = true; renderConcursos()" class="${BOTAO2} mt-2">Ver os ${listaCargos.length} cargos</button>` : '');
   const temQuestoes = c.banca && estado.areaId;
   const atalho = (ic, txt, acao) => `<button onclick="${acao}" class="toque w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-yellow-300 text-left text-sm font-semibold"><i data-lucide="${ic}" class="w-5 h-5 text-indigo-600 dark:text-yellow-300"></i>${txt}</button>`;
   return `<div class="${CARTAO} space-y-5">
-    ${cabecalhoModulo('Concurso', esc(c.orgao), [c.banca ? 'Banca ' + esc(c.banca) : '', esc(nomeUf(c))].filter(Boolean).join(' · '))}
+    ${cabecalhoModulo('Concurso', esc(c.orgao), [c.banca ? 'Banca ' + esc(c.banca) : '', esc(nomeUf(c))].filter(Boolean).join(' · '), true)}
     <button onclick="abrirConcurso(null)" class="${BOTAO2}"><i data-lucide="arrow-left" class="w-4 h-4"></i> Todos os concursos</button>
     <div class="flex flex-wrap gap-1.5">${etiquetaConc(c)}${etiquetaTipo(c)}</div>
     ${quadroMudancas(c)}

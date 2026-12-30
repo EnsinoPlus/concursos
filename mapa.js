@@ -50,7 +50,7 @@ function renderMapa() {
   const pn = document.getElementById('painel');
   const chip = (sel, texto, acao) => `<button onclick="${acao}" class="toque px-3 py-1.5 rounded-full text-xs font-bold border ${sel ? 'border-indigo-600 bg-indigo-600 text-white dark:border-yellow-300 dark:bg-yellow-300 dark:text-indigo-950' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'}">${texto}</button>`;
   const mats = materiasDaArea().filter(m => MATERIAS[m]);
-  const topo = `${cabecalhoModulo('Acompanhamento', naMateria ? MATERIAS[mapa.materia].nome : 'Mapa de calor', naMateria ? 'Os tópicos que mais caem em cada banca.' : 'Quanto cada matéria pesa nas provas de cada banca.')}
+  const topo = `${cabecalhoModulo('Acompanhamento', naMateria ? MATERIAS[mapa.materia].nome : 'O que mais cai na prova', naMateria ? 'Os tópicos que mais caem em cada banca.' : 'Quanto cada matéria pesa nas provas de cada banca.')}
     ${naMateria ? `<button onclick="abrirMateriaMapa('todas')" class="${BOTAO2}"><i data-lucide="arrow-left" class="w-4 h-4"></i> Todas as matérias</button>` : ''}
     <div class="grid sm:grid-cols-2 gap-3">
       <label class="text-xs font-bold text-slate-500">Matéria

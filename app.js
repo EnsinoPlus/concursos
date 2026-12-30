@@ -314,10 +314,10 @@ let tituloApp = null;   // nome da tela atual, usado na barra de app do celular
 function baixarENovidade() {
   return typeof cartaoClaude === 'function' ? cartaoClaude() : '';
 }
-function cabecalhoModulo(rotulo, titulo, sub) {
+function cabecalhoModulo(rotulo, titulo, sub, semVoltar) {
   tituloApp = { rotulo, titulo };
   return `<div class="pb-4 border-b border-slate-200 dark:border-slate-800 mb-5">
-    <button onclick="abrir('inicio')" class="max-md:hidden toque mb-4 inline-flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-yellow-400 dark:hover:bg-yellow-300 text-white dark:text-indigo-950 font-bold text-sm shadow-md"><i data-lucide="arrow-left" class="w-5 h-5"></i> Voltar ao início</button>
+    ${semVoltar ? '' : `<button onclick="abrir('inicio')" class="max-md:hidden toque mb-4 inline-flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-yellow-400 dark:hover:bg-yellow-300 text-white dark:text-indigo-950 font-bold text-sm shadow-md"><i data-lucide="arrow-left" class="w-5 h-5"></i> Voltar ao início</button>`}
     <span class="block text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">${rotulo}</span>
     <h2 class="text-xl font-bold text-slate-900 dark:text-white mt-0.5">${titulo}</h2>
     ${sub ? `<p class="text-xs text-slate-600 dark:text-slate-400 mt-1">${sub}</p>` : ''}
@@ -751,10 +751,11 @@ async function enviarReporte(ev) {
 function origemQuestao(q) {
   const o = q.origem || {};
   const partes = [o.banca, o.orgao, o.ano].filter(Boolean).map(esc);
-  if (!partes.length && q.fonte !== 'QAPI' && !q.topico) return '';
+  const topico = q.topico === 'Temas variados' ? '' : q.topico;   // rótulo genérico não ajuda o aluno
+  if (!partes.length && q.fonte !== 'QAPI' && !topico) return '';
   return `<div class="text-xs text-slate-600 dark:text-slate-400 space-y-0.5">
     ${partes.length ? `<p><strong class="text-slate-800 dark:text-slate-200">${partes.join(' • ')}</strong>${o.cargo ? ` — ${esc(o.cargo)}` : ''}</p>` : ''}
-    ${q.topico ? `<p>Tópico: ${esc(q.topico)}</p>` : o.assunto ? `<p>Assunto: ${esc(o.assunto)}</p>` : ''}
+    ${topico ? `<p>Tópico: ${esc(topico)}</p>` : o.assunto ? `<p>Assunto: ${esc(o.assunto)}</p>` : ''}
     ${q.fonte === 'QAPI' ? `<p class="text-[11px] text-slate-500">Questões fornecidas por QAPI</p>` : ''}
   </div>`;
 }
@@ -1058,7 +1059,7 @@ function marcarPegadinhas() {
        .replace(excecao, '$1<span class="marca-excecao">$2</span>');
   const qtd = (h.match(/class="marca-/g) || []).length;
   const box = document.getElementById('peg-resultado');
-  box.innerHTML = `<p class="text-xs font-bold mb-3 text-slate-600 dark:text-slate-400">${qtd} ponto(s) de atenção encontrados:</p>` + h.replace(/\n/g, '<br>');
+  box.innerHTML = `<p class="text-xs font-bold mb-3 text-slate-600 dark:text-slate-400">${qtd === 1 ? '1 ponto de atenção encontrado' : qtd + ' pontos de atenção encontrados'}:</p>` + h.replace(/\n/g, '<br>');
   box.classList.remove('hidden');
 }
 
@@ -1109,6 +1110,7 @@ function copiarRecurso() {
 const GUIAS = {
   planos: ['Compare o plano mensal e o anual.', 'O anual sai mais barato por mês.', 'No mensal, cancele a renovação quando quiser.'],
   inicio: ['Escolha a sua área (por exemplo, Trabalhista).', 'A sala separa suas matérias: as básicas + as da área.', 'Abra um módulo e comece pelo Caderno de Questões.'],
+  inicio_area: ['Abra um módulo e comece pelo Caderno de Questões.', 'Monte seu cronograma com a data da prova.', 'Para mudar de área, toque em "Área" no topo.'],
   questoes: ['Escolha a matéria no filtro (ou deixe "Todas da minha área").', 'Marque uma alternativa e clique em Confirmar.', 'Errou? Use "Mostrar resposta" para ver a letra certa.', 'Depois de responder, leia os comentários dos alunos e deixe o seu.', 'Use o ícone de risco para eliminar alternativas.', '"Salvar como flashcard" leva a questão para sua revisão.'],
   flashcards: ['Leia a frente e tente lembrar a resposta.', 'Clique no cartão para virar.', 'Avalie sua lembrança: o cartão volta amanhã, em 3 ou em 7 dias.'],
   redacao: ['Digite o tema e escreva seu texto.', 'Acompanhe palavras e linhas no contador.', 'Marque a autoavaliação antes de dar o texto por terminado.'],
@@ -1124,7 +1126,7 @@ const GUIAS = {
   recursos: ['Preencha os dados da questão e seus argumentos.', 'Cite a lei ou a fonte que sustenta o pedido.', 'Gere, revise e copie o texto para o sistema da banca.']
 };
 function renderLateral() {
-  const passos = GUIAS[estado.modulo] || GUIAS.inicio;
+  const passos = GUIAS[estado.modulo === 'inicio' && area() ? 'inicio_area' : estado.modulo] || GUIAS.inicio;
   let html = '';
   if (estado.modulo === 'questoes') {
     const lista = questoesFiltradas(); const r = respostas();
