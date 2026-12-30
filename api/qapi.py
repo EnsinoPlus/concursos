@@ -378,6 +378,21 @@ def _problemas_concurso(d: dict) -> list[str]:
     return p
 
 
+_DATAS_QAPI = ("inscricoes_inicio", "inscricoes_fim", "prova_data")
+
+
+def _datas_novas(atual: dict, c: dict) -> dict:
+    """O que mudar num concurso já importado. Data vazia na QAPI não apaga a nossa; conjunto incoerente não entra."""
+    antes = {k: atual[k].isoformat() if atual[k] else None for k in _DATAS_QAPI}
+    mudar = {k: c[k] for k in _DATAS_QAPI if c[k] and c[k] != antes[k]}
+    ini, fim, prova = (mudar.get(k) or antes[k] for k in _DATAS_QAPI)
+    if (ini and fim and ini > fim) or (fim and prova and fim > prova):
+        return {}
+    if atual["previsto"] and c["status"] in _STATUS_ABERTO:
+        mudar["previsto"] = False
+    return mudar
+
+
 def _chave_nome(t: str) -> str:
     return re.sub(r"[^a-z0-9]", "", _sem_acento(t))
 
@@ -441,8 +456,16 @@ def importar_concursos(p: PedidoConcursos, request: Request):
     por_nome = [(_chave_nome(e["orgao"]), (e["banca"] or "").lower(), e["id"]) for e in existentes]
     vistos = {r["qapi_id"] for r in consulta("select qapi_id from qapi_concursos")}
 
+    # Só atualiza o que veio da QAPI e não foi conferido; retificação oficial já aplicada vale mais que a QAPI.
+    sem_retificacao = ""
+    if consulta("select to_regclass('retificacoes') is not null as tem")[0]["tem"]:
+        sem_retificacao = " and not exists (select 1 from retificacoes r where r.concurso_id = c.id and r.estado = 'lida')"
+    atualizaveis = {r["qapi_id"]: r for r in consulta(
+        "select q.qapi_id, c.id, c.previsto, c.inscricoes_inicio, c.inscricoes_fim, c.prova_data "
+        "from qapi_concursos q join concursos c on c.id = q.concurso_id where c.origem = 'qapi'" + sem_retificacao)}
+
     filtros = {"ano": p.ano, "status": p.status.strip(), "banca": p.banca.strip(), "estado": p.estado.strip()}
-    resumo = {"requisicoes": 0, "lidos": 0, "novos": 0, "repetidos": 0, "publicados": 0, "a_conferir": 0, "total_na_qapi": None,
+    resumo = {"requisicoes": 0, "lidos": 0, "novos": 0, "repetidos": 0, "publicados": 0, "a_conferir": 0, "atualizados": 0, "total_na_qapi": None,
               "proxima_pagina": None, "simular": p.simular, "exemplos": [], "motivos": {}, "ignorados": {}}
     pagina = p.desde_pagina
     for _ in range(p.paginas):
@@ -455,6 +478,15 @@ def importar_concursos(p: PedidoConcursos, request: Request):
             c = _converter_concurso(bruto)
             if not c["orgao"]:
                 continue
+            atual = atualizaveis.pop(c["qapi_id"], None)   # vale também para quem já passou da fase de inscrição
+            if atual:
+                mudar = _datas_novas(atual, c)
+                if mudar:
+                    resumo["atualizados"] += 1
+                    if not p.simular:
+                        sets = ", ".join(f"{k} = %s" for k in mudar)   # chaves fixas, de _datas_novas
+                        consulta(f"update concursos set {sets}, atualizado_em = now() where id = %s returning id",
+                                 (*mudar.values(), atual["id"]))
             if c["status"] not in _STATUS_ABERTO and c["status"] not in _STATUS_PREVISTO:
                 resumo["ignorados"]["fora do escopo (encerrado, provas, resultado...)"] = resumo["ignorados"].get("fora do escopo (encerrado, provas, resultado...)", 0) + 1
                 continue
