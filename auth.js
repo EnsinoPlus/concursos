@@ -32,10 +32,8 @@ async function apiConta(caminho, corpo) {
 }
 
 // ---------- Logo, data e frase do dia (tela de entrada) ----------
-function LOGO_SVG(cls, marcaDagua, sobreAzul) {
-  const e = marcaDagua ? 'fill-indigo-500' : sobreAzul ? 'fill-white dark:fill-indigo-400' : 'fill-indigo-600 dark:fill-indigo-400';
-  const d = marcaDagua ? 'fill-indigo-500' : sobreAzul ? 'fill-indigo-200 dark:fill-indigo-300' : 'fill-indigo-400 dark:fill-indigo-300';
-  return `<svg viewBox="0 0 64 64" class="${cls} shrink-0" aria-hidden="true"><path class="${e}" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path class="${d}" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/>${marcaDagua ? '' : '<path d="M39 8H53V47L46 40.5L39 47Z" fill="#facc15"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#1d3fd6"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#1d3fd6"/>'}</svg>`;
+function MARCA_PLUS(cls) {
+  return `<svg viewBox="0 0 100 100" class="${cls}" aria-hidden="true"><path class="fill-indigo-500" d="M38 4h24v34h34v24H62v34H38V62H4V38h34z"/></svg>`;
 }
 function hojePorExtenso() {
   const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -184,8 +182,7 @@ function telaApresentacao(form) {
   return `
   <header class="sticky top-0 z-10 bg-indigo-600/95 dark:bg-slate-950/90 backdrop-blur-md border-b border-indigo-700 dark:border-slate-800">
     <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">${LOGO_SVG('w-9 h-9', false, true)}
-        <div><span class="font-extrabold text-sm block leading-tight text-white">Ensino Plus</span><span class="text-[10px] tracking-[.2em] text-yellow-300 font-bold">CONCURSOS</span></div>
+      <div class="flex items-center gap-2.5"><span class="ep-marca text-white" style="font-size:21px" role="img" aria-label="Ensino Plus Concursos"><span class="ep-nome" aria-hidden="true">ensino<span class="ep-plus">plus<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M38 4h24v34h34v24H62v34H38V62H4V38h34z" fill="currentColor"/></svg></span></span><span class="ep-sub" aria-hidden="true">concursos</span></span>
       </div>
       <nav class="hidden md:flex items-center gap-6 text-xs font-semibold text-indigo-100">
         <a href="#ap-recursos" class="hover:text-white">Recursos</a><a href="#ap-como" class="hover:text-white">Como funciona</a><a href="#ap-claude" class="hover:text-white">Estudar com IA</a>${planos ? '<a href="#ap-planos" class="hover:text-white">Planos</a>' : ''}<a href="#ap-duvidas" class="hover:text-white">Dúvidas</a>
@@ -336,11 +333,10 @@ function telaLogin(msg, tipo) {
     return;
   }
   el.innerHTML = `
-  <div aria-hidden="true" class="pointer-events-none fixed -right-24 top-1/2 -translate-y-1/2 w-[34rem] h-[34rem] opacity-[.06] dark:opacity-[.07] hidden lg:block">${LOGO_SVG('w-full h-full', true)}</div>
+  <div aria-hidden="true" class="pointer-events-none fixed -right-24 top-1/2 -translate-y-1/2 w-[34rem] h-[34rem] opacity-[.06] dark:opacity-[.07] hidden lg:block">${MARCA_PLUS('w-full h-full')}</div>
   <div class="relative min-h-full max-w-6xl mx-auto px-5 py-10 grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
     <div class="w-full max-w-md mx-auto lg:mx-0">
-      <div class="flex items-center gap-2.5 mb-8">${LOGO_SVG('w-11 h-11')}
-        <div><span class="font-extrabold text-base block leading-tight">Ensino Plus</span><span class="text-[10px] tracking-[.25em] text-indigo-600 dark:text-yellow-300 font-bold">CONCURSOS</span></div>
+      <div class="flex items-center gap-2.5 mb-8"><span class="ep-marca text-slate-900 dark:text-white" style="font-size:30px" role="img" aria-label="Ensino Plus Concursos"><span class="ep-nome" aria-hidden="true">ensino<span class="ep-plus">plus<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M38 4h24v34h34v24H62v34H38V62H4V38h34z" fill="currentColor"/></svg></span></span><span class="ep-sub" aria-hidden="true">concursos</span></span>
       </div>
       <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">${modoLogin === 'entrar' ? 'Bem-vindo de volta' : titulo}</h1>
       <p class="text-sm text-slate-600 dark:text-slate-400 mt-2 mb-6">${modoLogin === 'entrar' ? 'Entre para continuar sua preparação.' : subtitulo}</p>

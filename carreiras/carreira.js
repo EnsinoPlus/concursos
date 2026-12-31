@@ -149,7 +149,7 @@ function desenhar() {
   const lista = listaDeConcursos();
   document.getElementById('pagina').innerHTML = `
   <header class="cabecalho"><div class="miolo">
-    <a href="/" class="marca" aria-label="Ensino Plus Concursos, página inicial"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#fff" d="M3 22C13 15.5 23.5 16.5 30 23V58C23.5 52 13 51 3 56Z"/><path fill="#c4d0ff" d="M61 22C51 15.5 40.5 16.5 34 23V58C40.5 52 51 51 61 56Z"/><path d="M39 8H53V47L46 40.5L39 47Z" fill="#facc15"/><rect x="44" y="14" width="4" height="14" rx="1.4" fill="#1d3fd6"/><rect x="39" y="19" width="14" height="4" rx="1.4" fill="#1d3fd6"/></svg><span>Ensino Plus<b>Concursos</b></span></a>
+    <a href="/" class="marca" aria-label="Ensino Plus Concursos, página inicial"><span class="ep-marca" style="font-size:21px" role="img" aria-label="Ensino Plus Concursos"><span class="ep-nome" aria-hidden="true">ensino<span class="ep-plus">plus<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M38 4h24v34h34v24H62v34H38V62H4V38h34z" fill="currentColor"/></svg></span></span><span class="ep-sub" aria-hidden="true">concursos</span></span></a>
     <a href="/" class="entrar">Entrar</a>
   </div></header>
   <main>

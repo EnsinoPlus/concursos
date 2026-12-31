@@ -114,9 +114,7 @@ def _enviar_email(para: str, nome: str | None, assunto: str, titulo: str, texto:
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #dbe2ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
     <tr><td style="background:#1d3fd6;padding:22px 28px;border-bottom:4px solid #facc15">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td style="width:44px;vertical-align:middle"><img src="{_origem(link)}/logo-email.png" width="44" height="44" alt="" style="display:block;border:0"></td>
-        <td style="padding-left:12px;color:#ffffff"><div style="font-size:16px;font-weight:bold;line-height:1.2">Ensino Plus Concursos</div>
-          <div style="font-size:12px;color:#fde047;line-height:1.4">Sala de estudos para concursos</div></td>
+        <td style="vertical-align:middle;color:#ffffff;font-size:20px;font-weight:bold"><img src="{_origem(link)}/logo-email-v2.png" width="200" height="54" alt="Ensino Plus Concursos" style="display:block;border:0"></td>
       </tr></table></td></tr>
     <tr><td style="padding:30px 28px 8px">
       <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#0f172a">{titulo}</h1>
