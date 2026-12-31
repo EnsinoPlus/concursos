@@ -104,25 +104,25 @@ function htmlDestaque() {
     : fim ? `Inscrições abertas: encerram ${emDias(faltam(fim))}` : '';
   const maior = (c.cargos || []).map(g => String(g.salario || '')).filter(t => t.startsWith('R$'))
     .sort((x, y) => Number(y.replace(/\D/g, '')) - Number(x.replace(/\D/g, '')))[0];
-  const bloco = (rotulo, valor) => `<div class="rounded-xl bg-white text-indigo-950 p-4">
-      <p class="text-[11px] font-bold uppercase tracking-wider">${rotulo}</p><p class="text-2xl font-extrabold leading-tight mt-1">${valor}</p></div>`;
-  const blocos = [
-    maior ? bloco('Salários de até', esc(maior)) : '',
-    ini && fim ? bloco('Inscrições', encerrou ? 'Encerradas' : `${data(ini).slice(0, 5)} a ${data(fim).slice(0, 5)}`) : '',
-    c.prova_data ? bloco('Prova', data(c.prova_data)) : ''
-  ].join('');
+  const numeros = [
+    maior ? `Salários de até <strong>${esc(maior)}</strong>` : '',
+    ini && fim ? (encerrou ? 'Inscrições encerradas' : `Inscrições de <strong>${data(ini).slice(0, 5)} a ${data(fim).slice(0, 5)}</strong>`) : '',
+    c.prova_data ? `Prova em <strong>${data(c.prova_data)}</strong>` : ''
+  ].filter(Boolean).map(t => `<span>${t}</span>`).join('');
   const soReserva = (c.cargos || []).length > 0 && c.cargos.every(g => /cadastro de reserva/i.test(g.vagas || ''));
   const local = [c.banca ? 'Banca ' + esc(c.banca) : '', esc(c.cidades || ''), soReserva ? 'Cadastro de reserva' : ''].filter(Boolean).join(' · ');
-  // Bloco grande no alto da página: é a primeira coisa que o visitante vê.
-  return `<div class="rounded-2xl bg-yellow-400 text-indigo-950 p-6 sm:p-8 shadow-2xl">
-      <p class="flex flex-wrap items-center gap-3 text-xs font-bold uppercase tracking-wider">
-        <span class="px-3 py-1 rounded-full bg-indigo-600 text-white">Concurso em destaque</span>${chamada ? `<span>${chamada}</span>` : ''}</p>
-      <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight mt-4">${esc(c.orgao)}</h2>
-      <p class="text-sm font-bold mt-2">${local}</p>
-      <div class="grid sm:grid-cols-3 gap-3 mt-5">${blocos}</div>
-      <div class="flex flex-wrap items-center gap-4 mt-6">
-        <button type="button" onclick="irParaFormulario('criar')" class="toque px-6 py-3 rounded-xl text-base font-bold bg-indigo-600 hover:bg-indigo-700 text-white">Quero estudar para este concurso</button>
-        ${c.edital_url ? `<a href="${esc(c.edital_url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener" class="text-sm font-bold underline">Ver edital oficial</a>` : ''}
+  // Cartão amarelo no alto da página: chama atenção sem empurrar o resto para fora da tela.
+  return `<div class="rounded-2xl bg-yellow-400 text-indigo-950 p-5 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="min-w-0">
+        <p class="flex flex-wrap items-center gap-3 text-[11px] font-bold uppercase tracking-wider">
+          <span class="px-2.5 py-1 rounded-full bg-indigo-600 text-white">Concurso em destaque</span>${chamada ? `<span>${chamada}</span>` : ''}</p>
+        <h2 class="text-2xl font-extrabold tracking-tight leading-tight mt-2">${esc(c.orgao)}</h2>
+        <p class="text-xs font-bold mt-1">${local}</p>
+        <p class="flex flex-wrap gap-3 text-sm mt-2">${numeros}</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 shrink-0">
+        <button type="button" onclick="irParaFormulario('criar')" class="toque px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white">Quero estudar para este concurso</button>
+        ${c.edital_url ? `<a href="${esc(c.edital_url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener" class="text-xs font-bold underline">Ver edital oficial</a>` : ''}
       </div>
     </div>`;
 }
