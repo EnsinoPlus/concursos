@@ -149,22 +149,27 @@ function renderConcursos() {
   if (!conc.lista && !conc.carregando && !conc.erro) { carregarConcursos(); return; }
   const pn = document.getElementById('painel');
   if (conc.aberto && conc.lista) { const c = conc.lista.find(x => x.id === conc.aberto); if (c) { pn.innerHTML = paginaConcurso(c); icones(); carregarConteudoConcurso(c.id); return; } conc.aberto = null; }
-  const chip = (sel, texto, acao) => `<button onclick="${acao}" class="toque px-3 py-1.5 rounded-full text-xs font-bold border ${sel ? 'border-indigo-600 bg-indigo-600 text-white dark:border-yellow-300 dark:bg-yellow-300 dark:text-indigo-950' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'}">${texto}</button>`;
   const a = area(), ufs = (conc.lista || []).some(ehNacional) ? [...UFS].sort() : [...new Set((conc.lista || []).map(c => (c.uf || '').toUpperCase()).filter(Boolean))].sort();
+  const aba = ([v, t]) => `<button type="button" onclick="filtrarConcursos('filtro', '${v}')" aria-pressed="${conc.filtro === v}" class="toque px-2 py-2 rounded-lg text-xs font-bold ${conc.filtro === v ? 'bg-indigo-600 text-white dark:bg-yellow-300 dark:text-indigo-950' : 'text-slate-600 dark:text-slate-400'}">${t}</button>`;
+  const campo = 'w-full min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-white';
+  const areaMarcada = conc.todasAreas ? '' : (conc.areaId || estado.areaId || '');
   const topo = `${cabecalhoModulo('Concursos', 'Concursos abertos e previstos', 'Datas, vagas, salários e cidades de prova, tirados do edital oficial.')}
-    <div class="flex gap-2">
-      <input id="conc-busca" type="search" value="${esc(conc.busca).replace(/"/g, '&quot;')}" oninput="pesquisarConcursos(this.value)" aria-label="Pesquisar concursos e editais" placeholder="Pesquisar órgão, cargo, banca, cidade ou estado"
-        class="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white">
-      <button type="button" onclick="limparBuscaConc()" class="${BOTAO2}">Limpar</button>
-    </div>
-    <div id="conc-filtros" class="space-y-5 ${conc.busca.trim() ? 'hidden' : ''}">
-    <div class="flex flex-wrap gap-2">${FILTROS_CONC.map(([v, t]) => chip(conc.filtro === v, t, `filtrarConcursos('filtro', '${v}')`)).join('')}</div>
-    <div class="grid sm:grid-cols-2 gap-3">
-      <label class="text-xs font-bold text-slate-500">Estado
-        <select onchange="filtrarConcursos('uf', this.value)" class="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-white">
-          <option value="">Todos</option>${ufs.map(u => `<option ${u === conc.uf ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
-      <div class="sm:col-span-2 text-xs font-bold text-slate-500">Área<div class="mt-1 flex flex-wrap gap-2">${chip(conc.todasAreas || !(conc.areaId || estado.areaId), 'Todas', "filtrarConcursos('todasAreas', true)")}${AREAS.filter(x => !x.so_materias).map(x => chip(!conc.todasAreas && (conc.areaId || estado.areaId) === x.id, esc(x.nome), `filtrarConcursos('areaId', '${x.id}')`)).join('')}</div></div>
-    </div></div>`;
+    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-3">
+      <div class="flex gap-2">
+        <input id="conc-busca" type="search" value="${esc(conc.busca).replace(/"/g, '&quot;')}" oninput="pesquisarConcursos(this.value)" aria-label="Pesquisar concursos e editais" placeholder="Pesquisar órgão, cargo, banca, cidade ou estado"
+          class="flex-1 ${campo}">
+        <button type="button" onclick="limparBuscaConc()" class="${BOTAO2}">Limpar</button>
+      </div>
+      <div id="conc-filtros" class="space-y-3 ${conc.busca.trim() ? 'hidden' : ''}">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">${FILTROS_CONC.map(aba).join('')}</div>
+        <div class="grid grid-cols-2 gap-2">
+          <select aria-label="Estado" onchange="filtrarConcursos('uf', this.value)" class="${campo}">
+            <option value="">Todos os estados</option>${ufs.map(u => `<option ${u === conc.uf ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>
+          <select aria-label="Área" onchange="this.value ? filtrarConcursos('areaId', this.value) : filtrarConcursos('todasAreas', true)" class="${campo}">
+            <option value="">Todas as áreas</option>${AREAS.filter(x => !x.so_materias).map(x => `<option value="${x.id}" ${x.id === areaMarcada ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+        </div>
+      </div>
+    </div>`;
   pn.innerHTML = `<div class="${CARTAO} space-y-5">${topo}<div id="conc-resultados" class="space-y-3">${htmlResultados()}</div>
     <p class="text-[11px] text-slate-500">Confira sempre o edital oficial antes de se inscrever: datas e regras podem mudar por retificação.</p></div>`;
   icones();
