@@ -534,7 +534,7 @@ function secaoClaude() {
 }
 // Cartão da página inicial de quem já entrou.
 function cartaoClaude() {
-  return `<div class="rounded-2xl p-5 bg-white dark:bg-slate-900 border-2 border-indigo-600 dark:border-indigo-500 shadow-sm space-y-3">
+  return `<div id="cartao-ia" class="rounded-2xl p-5 bg-white dark:bg-slate-900 border-2 border-indigo-600 dark:border-indigo-500 shadow-sm space-y-3">
     <div class="flex items-start gap-3">
       <span class="w-10 h-10 shrink-0 rounded-xl bg-indigo-600 text-white flex items-center justify-center"><i data-lucide="message-circle" class="w-5 h-5"></i></span>
       <div class="min-w-0">

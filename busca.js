@@ -184,6 +184,7 @@ function blocoBuscaInicio() {
       ${chip('Revisar flashcards', "abrir('flashcards')", 'layers')}
       ${chip('Ver meu desempenho', "abrir('desempenho')", 'trophy')}
       ${chip('Ver concursos', "abrir('concursos')", 'megaphone')}
+      ${chip('Estudar com IA', "document.getElementById('cartao-ia').scrollIntoView({ behavior: 'smooth', block: 'center' })", 'message-circle')}
     </div>
   </section>`;
 }
