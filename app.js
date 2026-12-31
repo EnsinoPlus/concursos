@@ -459,8 +459,8 @@ function renderInicio() {
     </div>
     ${blocoNovidades()}
     </div>
+    ${baixarENovidade()}
     <div id="bloco-modulos" class="scroll-mt-24"></div>
-    <div class="lg:max-w-3xl">${baixarENovidade()}</div>
 `;
 }
 

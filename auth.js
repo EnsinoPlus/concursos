@@ -207,6 +207,7 @@ function telaApresentacao(form) {
         <ul class="mt-6 space-y-2.5 text-sm">
           ${['Mais de 24 mil questões de concursos', 'Cronograma montado a partir da data da sua prova', 'Seu progresso salvo na conta, em qualquer aparelho'].map(t => `<li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-yellow-400 text-indigo-950 flex items-center justify-center shrink-0"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>${t}</li>`).join('')}
         </ul>
+        <a href="#ap-claude" class="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 border border-white/60 text-sm font-bold text-white"><i data-lucide="message-circle" class="w-4 h-4"></i> Estude conversando com o Claude ou outra IA</a>
         ${teste ? `<p class="mt-6 text-sm font-bold text-yellow-300">Teste grátis por ${teste}, sem cartão.</p>` : ''}
       </div>
       <div class="w-full max-w-md lg:ml-auto text-slate-900 dark:text-slate-100">
@@ -533,16 +534,23 @@ function secaoClaude() {
 }
 // Cartão da página inicial de quem já entrou.
 function cartaoClaude() {
-  return `<details open class="bg-white/90 dark:bg-slate-900/90 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none group">
-    <summary class="cursor-pointer list-none flex items-center justify-between gap-2">
-      <span><span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Conector MCP</span><span class="block font-extrabold text-sm mt-0.5">Estude com o Claude ou outra IA</span></span>
-      <i data-lucide="chevron-down" class="w-4 h-4 transition group-open:rotate-180"></i>
-    </summary>
-    <div class="space-y-3 mt-3">
-      <p class="text-xs text-slate-600 dark:text-slate-400">Conecte sua conta ao Claude para resolver questões, revisar flashcards e ver o estudo de hoje conversando. O que você fizer lá aparece aqui.</p>
-      ${listaPassosClaude('text-xs')}
-      ${caixaEnderecoMcp()}
-      <div class="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900 p-3 text-xs text-slate-700 dark:text-slate-300"><b class="text-indigo-700 dark:text-yellow-300">Usa outra IA?</b> O mesmo endereço funciona em outras IAs que aceitam conectores MCP, como o ChatGPT e o Gemini (depende do plano de cada uma). Procure a opção de adicionar um conector ou servidor MCP, cole o endereço e entre com sua conta do Ensino Plus Concursos.</div>
+  return `<div class="rounded-2xl p-5 bg-white dark:bg-slate-900 border-2 border-indigo-600 dark:border-indigo-500 shadow-sm space-y-3">
+    <div class="flex items-start gap-3">
+      <span class="w-10 h-10 shrink-0 rounded-xl bg-indigo-600 text-white flex items-center justify-center"><i data-lucide="message-circle" class="w-5 h-5"></i></span>
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300">Estude com IA · Conector MCP</p>
+        <h3 class="text-base font-extrabold">Estude conversando com o Claude ou outra IA</h3>
+        <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Ele passa questões do nosso banco, explica o seu erro, revisa flashcards e mostra o estudo de hoje. O que você fizer lá aparece aqui.</p>
+      </div>
     </div>
-  </details>`;
+    <div class="flex flex-wrap gap-2">${PEDIDOS_CLAUDE.slice(0, 3).map(p => `<span class="text-xs px-3 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900">“${p}”</span>`).join('')}</div>
+    ${caixaEnderecoMcp()}
+    <details class="group">
+      <summary class="cursor-pointer list-none inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-yellow-300">Como conectar <i data-lucide="chevron-down" class="w-4 h-4 transition group-open:rotate-180"></i></summary>
+      <div class="space-y-3 mt-3">
+        ${listaPassosClaude('text-xs')}
+        <p class="text-xs text-slate-600 dark:text-slate-400"><b>Usa outra IA?</b> O mesmo endereço funciona em outras IAs que aceitam conectores MCP, como o ChatGPT e o Gemini (depende do plano de cada uma).</p>
+      </div>
+    </details>
+  </div>`;
 }
