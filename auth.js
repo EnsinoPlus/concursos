@@ -86,7 +86,46 @@ function irParaFormulario(m) {
   const el = document.getElementById('tela-login'); if (el) el.scrollTo({ top: 0, behavior: 'smooth' });
   setTimeout(() => { const c = document.getElementById(m === 'criar' ? 'login-nome' : 'login-email'); if (c) c.focus({ preventScroll: true }); }, 350);
 }
+// ---------- Concurso em destaque na página de entrada ----------
+// Para trocar o destaque, mude o número (id do concurso no painel). Some sozinho depois da data da prova.
+const CONCURSO_DESTAQUE = 61;   // TRT da 23ª Região (MT)
+let destaque = null, destaquePedido = false;
+function htmlDestaque() {
+  const c = destaque; if (!c) return '';
+  const data = d => d.slice(0, 10).split('-').reverse().join('/');
+  const hojeIso = new Date().toLocaleDateString('en-CA');
+  if (c.prova_data && c.prova_data.slice(0, 10) < hojeIso) return '';
+  const encerrou = c.inscricoes_fim && c.inscricoes_fim.slice(0, 10) < hojeIso;
+  const maior = (c.cargos || []).map(g => String(g.salario || '')).filter(t => t.startsWith('R$'))
+    .sort((x, y) => Number(y.replace(/\D/g, '')) - Number(x.replace(/\D/g, '')))[0];
+  const linhas = [
+    c.inscricoes_inicio && c.inscricoes_fim ? (encerrou ? 'Inscrições encerradas' : `Inscrições de <strong>${data(c.inscricoes_inicio)}</strong> a <strong>${data(c.inscricoes_fim)}</strong>`) : '',
+    c.prova_data ? `Prova em <strong>${data(c.prova_data)}</strong>` : '',
+    maior ? `Salários de até <strong>${esc(maior)}</strong>` : ''
+  ].filter(Boolean);
+  return `<div class="mt-6 max-w-xl rounded-2xl bg-white/15 border border-white/60 p-5">
+      <span class="inline-block text-[10px] font-bold uppercase tracking-wider bg-yellow-400 text-indigo-950 px-2.5 py-1 rounded-full">Concurso em destaque</span>
+      <h2 class="text-xl font-extrabold mt-3">${esc(c.orgao)}</h2>
+      <p class="text-xs text-indigo-100 mt-1">${[c.banca ? 'Banca ' + esc(c.banca) : '', esc(c.cidades || '')].filter(Boolean).join(' · ')}</p>
+      <ul class="mt-3 space-y-1 text-sm">${linhas.map(t => `<li>${t}</li>`).join('')}</ul>
+      <div class="flex flex-wrap items-center gap-4 mt-4">
+        <button type="button" onclick="irParaFormulario('criar')" class="toque px-4 py-2.5 rounded-xl text-xs font-bold bg-yellow-400 hover:bg-yellow-300 text-indigo-950">Estudar para este concurso</button>
+        ${c.edital_url ? `<a href="${esc(c.edital_url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener" class="text-xs font-bold underline">Ver edital oficial</a>` : ''}
+      </div>
+    </div>`;
+}
+async function carregarDestaque() {
+  if (destaquePedido) return;
+  destaquePedido = true;
+  try {
+    const d = await (await fetch(API + '/concursos')).json();
+    destaque = (d.concursos || []).find(x => x.id === CONCURSO_DESTAQUE) || null;
+  } catch (e) { destaquePedido = false; return; }
+  const el = document.getElementById('ap-destaque'); if (el) el.innerHTML = htmlDestaque();
+}
+
 function telaApresentacao(form) {
+  carregarDestaque();
   const teste = cobrancaAtiva && diasDeTeste ? `${diasDeTeste} ${diasDeTeste === 1 ? 'dia' : 'dias'}` : '';
   const real = v => (typeof brl === 'function' ? brl(v) : 'R$ ' + Number(v).toFixed(2).replace('.', ','));
   const aba = (m, t) => `<button type="button" onclick="trocarModo('${m}')" class="flex-1 py-2 rounded-lg text-xs font-bold ${modoLogin === m ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'}">${t}</button>`;
@@ -156,6 +195,7 @@ function telaApresentacao(form) {
           ${['Mais de 24 mil questões de concursos', 'Cronograma montado a partir da data da sua prova', 'Seu progresso salvo na conta, em qualquer aparelho'].map(t => `<li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-yellow-400 text-indigo-950 flex items-center justify-center shrink-0"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>${t}</li>`).join('')}
         </ul>
         ${teste ? `<p class="mt-6 text-sm font-bold text-yellow-300">Teste grátis por ${teste}, sem cartão.</p>` : ''}
+        <div id="ap-destaque">${htmlDestaque()}</div>
       </div>
       <div class="w-full max-w-md lg:ml-auto text-slate-900 dark:text-slate-100">
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl shadow-indigo-950/40 border border-white/60 dark:border-slate-700 space-y-4">
