@@ -66,7 +66,7 @@ function renderPlanos() {
       ${situacao}
     </div>
     <div class="grid sm:grid-cols-2 gap-6 pt-2">
-      ${cartao('mensal', 'Mensal', m, ['Sem compromisso: cancele quando quiser.', 'Pix automático, Pix de um mês ou cartão.'], false)}
+      ${cartao('mensal', 'Mensal', m, [...(diasNoCartao() ? [`<strong class="text-emerald-700 dark:text-emerald-400">${diasNoCartao()} dias grátis cadastrando o cartão.</strong>`] : []), 'Sem compromisso: cancele quando quiser.', 'Pix automático, Pix de um mês ou cartão.'], false)}
       ${cartao('anual', 'Anual', a, [m * 12 > a ? `<strong class="text-emerald-700 dark:text-emerald-400">Você economiza ${brl(m * 12 - a)} por ano.</strong>` : `Equivale a ${brl(a / 12)} por mês.`, par > 1 ? `Pix à vista ou até ${par}x de ${brl(a / par)} no cartão.` : 'Pagamento à vista.'], true)}
     </div>
     ${itens ? `<div class="${CARTAO} space-y-4"><h3 class="font-bold">Os dois planos incluem</h3><ul class="grid sm:grid-cols-2 gap-x-6 gap-y-2.5">${itens}</ul></div>` : ''}
