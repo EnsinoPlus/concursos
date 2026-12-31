@@ -7,4 +7,4 @@
 .ep-marca .ep-nome { display: inline-flex; align-items: center; gap: .18em; letter-spacing: -.045em; }
 .ep-marca .ep-plus { display: inline-flex; align-items: center; gap: .12em; background: #facc15; color: #0f1a45; border-radius: .27em; padding: .04em .26em .12em; }
 .ep-marca .ep-plus svg { width: .5em; height: .5em; margin-top: -.2em; }
-.ep-marca .ep-sub { font-size: .4em; text-transform: uppercase; letter-spacing: .62em; padding-left: .62em; margin-top: .3em; }
+.ep-marca .ep-sub { font-size: .62em; text-transform: uppercase; letter-spacing: .4em; margin-right: -.4em; margin-top: .18em; }
