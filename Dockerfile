@@ -12,6 +12,11 @@ COPY api/ api/
 COPY index.html admin.html app.js trilha.js auth.js perfil.js planos.js sync.js senha.js busca.js filtros.js mapa.js estatisticas.js concursos.js acompanhar.js meuedital.js offline.js apostila.js sw.js admin.js estilo.css fontes.css favicon.svg manifest.webmanifest icone-192.png icone-512.png apple-touch-icon.png logo-email.png site/
 COPY fontes/ site/fontes/
 COPY vendor/ site/vendor/
+# Páginas por carreira (destino dos anúncios): /trt/, /fiscal/ e /administrativa/.
+COPY carreiras/ site/carreiras/
+COPY trt/ site/trt/
+COPY fiscal/ site/fiscal/
+COPY administrativa/ site/administrativa/
 
 RUN useradd --create-home app && chown -R app /app/site
 USER app
