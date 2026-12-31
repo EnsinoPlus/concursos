@@ -227,7 +227,7 @@ async function instalarAgora() {
 
 // ---------- TESTE GRÁTIS E PLANO ----------
 // Quem decide é o servidor (api/main.py, situacao_acesso). Aqui só mostramos o resultado.
-let cobrancaAtiva = false, diasDeTeste = 2;
+let cobrancaAtiva = false, diasDeTeste = 2, diasNoCartaoDoSite = 30;
 let acesso = null;   // { liberado, motivo, teste_ate }; null = sem conta ou ainda não sabemos
 function semAcesso() { return !!(acesso && !acesso.liberado); }
 function definirAcesso(a) { acesso = a; mostrarFaixaAcesso(); }
@@ -1343,6 +1343,7 @@ async function carregarConteudo() {
     if (c.pegadinhas) { PEGADINHAS.alerta = c.pegadinhas.alerta; PEGADINHAS.excecao = c.pegadinhas.excecao; }
     if (c.planos) PLANOS = c.planos;
     cobrancaAtiva = !!(c.acesso && c.acesso.cobranca_ativa); diasDeTeste = (c.acesso && c.acesso.teste_dias) ?? 2;
+    diasNoCartaoDoSite = (c.acesso && c.acesso.teste_cartao_dias) ?? 30;
     loginObrigatorio = c.acesso ? cobrancaAtiva || c.acesso.login_obrigatorio !== false : true;
     aplicarRegraDeLogin();
     const rodape = document.getElementById('rodape');

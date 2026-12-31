@@ -139,6 +139,7 @@ async function carregarDestaque() {
 function telaApresentacao(form) {
   carregarDestaque();
   const teste = cobrancaAtiva && diasDeTeste ? `${diasDeTeste} ${diasDeTeste === 1 ? 'dia' : 'dias'}` : '';
+  const noCartao = cobrancaAtiva && diasNoCartaoDoSite ? `${diasNoCartaoDoSite} dias grátis no plano mensal cadastrando o cartão` : '';
   const real = v => (typeof brl === 'function' ? brl(v) : 'R$ ' + Number(v).toFixed(2).replace('.', ','));
   const aba = (m, t) => `<button type="button" onclick="trocarModo('${m}')" class="flex-1 py-2 rounded-lg text-xs font-bold ${modoLogin === m ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'}">${t}</button>`;
   const recurso = (icone, cor, titulo, texto) => `<div class="${CARTAO} !p-5">
@@ -166,6 +167,7 @@ function telaApresentacao(form) {
           <h3 class="font-bold text-sm uppercase tracking-wider text-slate-500">Mensal</h3>
           <p><strong class="text-4xl font-extrabold">${real(m)}</strong><span class="text-sm text-slate-500"> por mês</span></p>
           <p class="text-sm text-slate-600 dark:text-slate-400">Sem compromisso: cancele quando quiser.</p>
+          ${noCartao ? `<p class="text-sm font-bold text-emerald-700 dark:text-emerald-400">${noCartao}.</p>` : ''}
           <button onclick="irParaFormulario('criar')" class="${BOTAO2} w-full mt-auto">${teste ? 'Testar grátis' : 'Criar conta'}</button>
         </div>
         <div class="${CARTAO} flex flex-col gap-4 relative ring-2 ring-yellow-400">
@@ -209,6 +211,7 @@ function telaApresentacao(form) {
         </ul>
         <a href="#ap-claude" class="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 border border-white/60 text-sm font-bold text-white"><i data-lucide="message-circle" class="w-4 h-4"></i> Estude conversando com o Claude ou outra IA</a>
         ${teste ? `<p class="mt-6 text-sm font-bold text-yellow-300">Teste grátis por ${teste}, sem cartão.</p>` : ''}
+        ${noCartao ? `<p class="mt-2 text-sm font-bold text-yellow-300">Ou ${noCartao}: a primeira cobrança só vem depois.</p>` : ''}
       </div>
       <div class="w-full max-w-md lg:ml-auto text-slate-900 dark:text-slate-100">
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl shadow-indigo-950/40 border border-white/60 dark:border-slate-700 space-y-4">
@@ -273,7 +276,7 @@ function telaApresentacao(form) {
     <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-yellow-300 text-center">Dúvidas</p>
     <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-center mt-1">Perguntas frequentes</h2>
     <div class="space-y-3 mt-8">
-      ${teste ? duvida('Preciso de cartão para testar?', `Não. Ao criar a conta você usa tudo grátis por ${teste}. Depois, se gostar, escolhe um plano.`) : ''}
+      ${teste ? duvida('Preciso de cartão para testar?', `Não. Ao criar a conta você usa tudo grátis por ${teste}. Depois, se gostar, escolhe um plano.${noCartao ? ` Se preferir, há ${noCartao}: a primeira cobrança só vem depois, e cancelando antes você não paga.` : ''}`) : ''}
       ${duvida('Para quais concursos serve?', 'Para concursos de várias áreas: Trabalhista (TRT, TST, MPT), Administrativa, Bancária, Fiscal e Controle, Jurídica e Tribunais, Policial, Saúde, Educação e Tecnologia da Informação. As matérias básicas (Português, Raciocínio Lógico, Informática e outras) valem para todas.')}
       ${duvida('Funciona no celular?', 'Sim. O site funciona no navegador do celular, do tablet e do computador. Você também pode adicionar o atalho na tela inicial do celular.')}
       ${duvida('Posso estudar pelo Claude, ChatGPT ou Gemini?', 'Sim. Conecte sua conta seguindo os passos da seção "Estude conversando com o Claude ou outra IA". O mesmo endereço funciona em qualquer IA que aceite conectores MCP (depende do plano de cada uma). A IA passa questões, revisa flashcards e mostra o estudo de hoje, e tudo fica salvo no seu progresso.')}

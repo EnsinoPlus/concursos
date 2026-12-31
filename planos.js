@@ -80,6 +80,9 @@ function situacaoDoPlano(atual, validade, ass) {
   if (!usuario) return p(`Crie sua conta e use tudo grátis por ${diasDeTeste} ${diasDeTeste === 1 ? 'dia' : 'dias'}, sem informar cartão.`);
   if (atual) {
     const renova = ass && ass.renova && ass.status === 'ativa';
+    if (ass && ass.forma === 'cartao_teste' && ass.em_teste) return `<div class="space-y-3">
+      ${p(renova ? `<strong>Período grátis até ${validade}.</strong> A primeira cobrança de ${brl(ass.valor)} é nesse dia.` : `Você cancelou: usa até <strong>${validade}</strong> e não será cobrado.`)}
+      ${renova ? `<button onclick="cancelarRenovacao()" class="${BOTAO2}">Cancelar antes da cobrança</button>` : ''}</div>`;
     return `<div class="space-y-3">
       ${p(`Seu plano: <strong>${NOME_PLANO[atual]}</strong>${validade ? (renova ? `. Próxima renovação em <strong>${validade}</strong>` : `, com acesso até <strong>${validade}</strong>`) : ''}.`)}
       ${ass && ass.forma === 'pix_auto' && !ass.renova && !ass.reembolso_pedido_em ? p('A renovação automática está desligada. Para continuar depois dessa data, assine de novo.') : ''}
@@ -96,7 +99,8 @@ function situacaoDoPlano(atual, validade, ass) {
 }
 
 async function cancelarRenovacao() {
-  if (!confirm('Cancelar a renovação automática? Você continua com acesso até o fim do período que já pagou.')) return;
+  const gratis = minhaAssinatura && minhaAssinatura.assinatura && minhaAssinatura.assinatura.em_teste;
+  if (!confirm(gratis ? 'Cancelar? Você usa até o fim do período grátis e não será cobrado.' : 'Cancelar a renovação automática? Você continua com acesso até o fim do período que já pagou.')) return;
   try { minhaAssinatura = await apiAssinatura('/cancelar', {}); avisoPerfil('Renovação cancelada. Não haverá novas cobranças.'); } catch (e) { avisoPerfil(e.message, true); }
   abrir('planos');
 }
@@ -107,7 +111,8 @@ async function desistirDaCompra() {
 }
 
 // ---------- assinar ----------
-function comecarCompra(plano) { compra = { plano, forma: plano === 'mensal' ? 'pix_auto' : 'pix', parcelas: 1, cpf: '', erro: '', enviando: false, pedido: null }; abrir('planos'); window.scrollTo({ top: 0 }); }
+const diasNoCartao = () => (minhaAssinatura && minhaAssinatura.teste_cartao_dias) || 0;
+function comecarCompra(plano) { compra = { plano, forma: plano === 'mensal' ? (diasNoCartao() ? 'cartao_teste' : 'pix_auto') : 'pix', parcelas: 1, cpf: '', erro: '', enviando: false, pedido: null }; abrir('planos'); window.scrollTo({ top: 0 }); }
 function desistirDeAssinar() { compra = null; clearTimeout(relogioPagamento); abrir('planos'); }
 function mudarCompra(campo, valor) {
   const cpf = document.getElementById('compra-cpf'); if (cpf) compra.cpf = cpf.value;
@@ -123,6 +128,7 @@ function telaCompra() {
   const campo = 'w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm mt-1';
   return `<form onsubmit="enviarCompra(event)" class="${CARTAO} max-w-lg mx-auto space-y-4">${topo}
     <div class="grid ${c.plano === 'mensal' ? '' : 'sm:grid-cols-2'} gap-3">
+      ${c.plano === 'mensal' && diasNoCartao() ? opcao('cartao_teste', `${diasNoCartao()} dias grátis no cartão`, `Cadastre o cartão agora e pague só depois de ${diasNoCartao()} dias. Cancele antes e não paga nada.`, 'gift') : ''}
       ${c.plano === 'mensal' ? opcao('pix_auto', 'Pix automático', 'Você autoriza uma vez no aplicativo do banco e renova todo mês, até cancelar.', 'refresh-cw') : ''}
       ${c.plano === 'mensal' ? '' : opcao('pix', 'Pix', 'Paga 1 ano à vista.', 'qr-code')}
       ${opcao('cartao', 'Cartão de crédito', c.plano === 'mensal' ? 'Renova todo mês até você cancelar.' : `Em até ${max}x.`, 'credit-card')}
@@ -132,7 +138,7 @@ function telaCompra() {
     <label class="text-xs font-bold block">CPF de quem vai pagar<input id="compra-cpf" required inputmode="numeric" maxlength="18" placeholder="000.000.000-00" value="${esc(c.cpf)}" class="${campo}" autocomplete="off">
       <span class="font-normal text-[11px] text-slate-500">Usado só para gerar a cobrança. Não fica guardado no site.</span></label>
     ${c.erro ? `<p class="text-xs p-3 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">${esc(c.erro)}</p>` : ''}
-    <button ${c.enviando ? 'disabled' : ''} class="${BOTAO} w-full ${c.enviando ? 'opacity-70' : ''}">${c.enviando ? 'Gerando o pagamento...' : (c.forma === 'cartao' ? 'Ir para o cartão' : 'Gerar Pix')}</button>
+    <button ${c.enviando ? 'disabled' : ''} class="${BOTAO} w-full ${c.enviando ? 'opacity-70' : ''}">${c.enviando ? 'Gerando o pagamento...' : (c.forma === 'cartao_teste' ? 'Cadastrar o cartão' : c.forma === 'cartao' ? 'Ir para o cartão' : 'Gerar Pix')}</button>
     <p class="text-[11px] text-slate-500">Você pode desistir em até 7 dias, com devolução do valor.</p>
   </form>`;
 }
@@ -142,6 +148,8 @@ function telaPagamento(p) {
     <img src="data:image/png;base64,${esc(p.pix.imagem)}" alt="QR Code do Pix" class="w-56 h-56 mx-auto rounded-xl border border-slate-200 bg-white p-2">
     <p class="text-[11px] font-mono break-all p-3 rounded-xl bg-slate-100 dark:bg-slate-800 select-all">${esc(p.pix.codigo)}</p>
     <button onclick="copiarPix()" class="${BOTAO} w-full"><i data-lucide="copy" class="w-4 h-4"></i> Copiar código Pix</button>${esperando}`;
+  if (p.forma === 'cartao_teste') return `<p class="text-sm">O cartão é digitado na página segura do Asaas, que abre em outra aba. A primeira cobrança de ${brl(p.valor)} só vem depois do período grátis e se repete todo mês até você cancelar. Depois de cadastrar, volte para esta tela.</p>
+    <a href="${esc(p.link || '')}" target="_blank" rel="noopener" class="${BOTAO} w-full"><i data-lucide="external-link" class="w-4 h-4"></i> Cadastrar o cartão</a>${esperando.replace('o pagamento', 'o cadastro do cartão')}`;
   return `<p class="text-sm">O cartão é digitado na página segura do Asaas, que abre em outra aba.${p.renova ? ` A cobrança de ${brl(p.valor)} se repete todo mês até você cancelar.` : ''} Depois de pagar, volte para esta tela.</p>
     <a href="${esc(p.link || '')}" target="_blank" rel="noopener" class="${BOTAO} w-full"><i data-lucide="external-link" class="w-4 h-4"></i> Pagar com cartão</a>${esperando}`;
 }

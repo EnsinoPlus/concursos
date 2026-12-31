@@ -45,7 +45,11 @@ def validar(chave: str, valor, atual):
             raise HTTPException(400, "Formato inválido")
         if isinstance(dias, bool) or not isinstance(dias, int) or not 0 <= dias <= 60:
             raise HTTPException(400, "Dias de teste grátis: de 0 a 60")
-        saida = {"login_obrigatorio": valor["login_obrigatorio"] or cobrar, "cobranca_ativa": cobrar, "teste_dias": dias}
+        cartao = valor.get("teste_cartao_dias", (atual or {}).get("teste_cartao_dias", 30) if isinstance(atual, dict) else 30)
+        if isinstance(cartao, bool) or not isinstance(cartao, int) or not 0 <= cartao <= 60:
+            raise HTTPException(400, "Dias grátis com cartão: de 0 a 60")
+        saida = {"login_obrigatorio": valor["login_obrigatorio"] or cobrar, "cobranca_ativa": cobrar, "teste_dias": dias,
+                 "teste_cartao_dias": cartao}
         if cobrar:
             from assinaturas import configurado
             if not configurado():

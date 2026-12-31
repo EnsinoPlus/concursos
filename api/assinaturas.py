@@ -6,6 +6,8 @@ Formas de pagamento:
   mensal + pix     paga 1 mês, sem renovação automática
   anual  + pix     paga 1 ano à vista
   anual  + cartao  paga 1 ano, em até N parcelas
+  mensal + cartao_teste  grátis por N dias com o cartão cadastrado no Asaas Checkout; a 1ª cobrança vem depois e renova
+                         até cancelar. Só para quem nunca assinou. Ligado por `teste_cartao_dias` (padrão 30; 0 desliga).
 
 O site não recebe nem guarda cartão (o aluno digita na página do Asaas) nem CPF (vai direto para o Asaas).
 Todo pagamento leva o código "concursos:{id}". A conta do Asaas é usada por outros sistemas, e o aviso (webhook) chega
@@ -60,6 +62,7 @@ def preparar_tabelas():
             criada_em timestamptz not null default now(), ativada_em timestamptz, cancelada_em timestamptz,
             reembolso_pedido_em timestamptz)""")
         c.execute("alter table assinaturas add column if not exists asaas_autorizacao text")   # Pix Automático
+        c.execute("alter table assinaturas add column if not exists asaas_checkout text")      # teste com cartão
         c.execute("create index if not exists assinaturas_aluno on assinaturas(aluno_id)")
         # Só um pagamento em aberto por aluno (protege contra clique duplo).
         c.execute("create unique index if not exists assinaturas_uma_pendente on assinaturas(aluno_id) where status = 'pendente'")
@@ -117,6 +120,8 @@ def _apagar_no_asaas(a: dict) -> bool:
     """Cancela a cobrança (ou a recorrência) no Asaas. Verdadeiro se ela não existe mais por lá."""
     if a["asaas_autorizacao"]:
         return _apagar_autorizacao(a)
+    if a.get("asaas_checkout") and not a["asaas_assinatura"]:
+        return _apagar_checkout(a)
     if a["asaas_assinatura"]:
         alvo = "/subscriptions/" + a["asaas_assinatura"]
     elif a["asaas_parcelamento"]:
@@ -150,6 +155,78 @@ def _apagar_autorizacao(a: dict) -> bool:
         except ErroAsaas as e:
             return e.codigo == 404
     return True
+
+
+# ---------- teste grátis com cartão (Asaas Checkout) ----------
+# Imagem exigida pelo Checkout em cada item: um ponto de 1x1.
+_PONTO = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+
+def dias_teste_cartao(u: dict) -> int:
+    """Dias grátis com cartão que ESTE aluno ainda pode pegar (0 = não pode)."""
+    dias = regra_de_acesso().get("teste_cartao_dias", 0)
+    if not dias:
+        return 0
+    # Vale uma vez: quem já teve qualquer assinatura ativada, ou tem plano agora, não entra.
+    if consulta("select 1 from assinaturas where aluno_id = %s and ativada_em is not null limit 1", (u["id"],)):
+        return 0
+    if consulta("select 1 from alunos where id = %s and plano <> 'gratuito'", (u["id"],)):
+        return 0
+    return dias
+
+
+def _assinatura_do_checkout(a: dict) -> dict | None:
+    """A assinatura que o Asaas criou quando o aluno cadastrou o cartão, se já criou."""
+    dono = consulta("select cliente from asaas_clientes where aluno_id = %s", (a["aluno_id"],))
+    if not dono:
+        return None
+    lista = asaas("GET", f"/subscriptions?customer={dono[0]['cliente']}&limit=50").get("data") or []
+    return next((s for s in lista if s.get("checkoutSession") == a["asaas_checkout"] and not s.get("deleted")), None)
+
+
+def _apagar_checkout(a: dict) -> bool:
+    """Fecha o link de cadastro do cartão e apaga a assinatura que ele tenha criado. Um link vivo poderia cobrar depois."""
+    try:
+        try:
+            asaas("POST", f"/checkouts/{a['asaas_checkout']}/cancel")
+        except ErroAsaas as e:
+            if e.codigo not in (400, 404):   # 400/404: já venceu, já foi usado ou não existe
+                return False
+        s = _assinatura_do_checkout(a)
+        if s:
+            asaas("DELETE", "/subscriptions/" + s["id"])
+        return True
+    except ErroAsaas as e:
+        return e.codigo == 404
+
+
+def sincronizar_checkout(a: dict):
+    """Cartão cadastrado? Então libera o período grátis. Pode ser chamada quantas vezes for preciso."""
+    s = _assinatura_do_checkout(a)
+    if not s:
+        return
+    try:   # com o nosso código nela, as próximas cobranças chegam identificadas no webhook
+        asaas("PUT", "/subscriptions/" + s["id"], {"externalReference": f"{PREFIXO}{a['id']}", "updatePendingPayments": True})
+    except ErroAsaas:
+        pass   # sem o código, o aviso é reconhecido pelo número da assinatura
+    pagos = asaas("GET", f"/subscriptions/{s['id']}/payments").get("data") or []
+    with pool.connection() as c:
+        linha = c.execute("select * from assinaturas where id = %s for update", (a["id"],)).fetchone()
+        if not linha or linha["ativada_em"] or linha["status"] != "pendente":
+            return
+        dias = (linha["criada_em"].astimezone(FUSO).date() + datetime.timedelta(days=regra_de_acesso().get("teste_cartao_dias") or 30))
+        try:
+            ate = datetime.date.fromisoformat(str(s.get("nextDueDate"))[:10])
+        except ValueError:
+            ate = dias
+        ate = min(ate, dias)   # nunca libera mais que o período grátis
+        c.execute("""update alunos set plano = 'mensal', plano_validade = %s, origem = 'asaas'
+                     where id = %s and plano <> 'bloqueado'""", (ate, linha["aluno_id"]))
+        c.execute("update assinaturas set status = 'ativa', ativada_em = now(), asaas_assinatura = %s where id = %s",
+                  (s["id"], a["id"]))
+    for p in pagos:   # se o Asaas tiver cobrado já na hora, o pagamento conta como qualquer outro
+        if p.get("status") in PAGO:
+            aplicar_pagamento(a["id"], p)
 
 
 # ---------- CPF/CNPJ e datas ----------
@@ -293,6 +370,8 @@ def _achar_primeiro_pix(a: dict):
 def _conferir_no_asaas(a: dict):
     if a["asaas_autorizacao"]:
         sincronizar_autorizacao(a)
+    elif a.get("asaas_checkout"):
+        sincronizar_checkout(a)
     elif a["asaas_pagamento"]:
         aplicar_pagamento(a["id"], asaas("GET", "/payments/" + a["asaas_pagamento"]))
 
@@ -314,8 +393,12 @@ def _expirar(aid: int):
 def _resumo(a: dict) -> dict:
     r = {k: a[k] for k in ("id", "plano", "forma", "parcelas", "renova", "status", "link", "ativada_em", "reembolso_pedido_em")}
     r["valor"] = float(a["valor"])
-    r["pode_desistir"] = bool(a["ativada_em"] and a["status"] in ("ativa", "cancelada") and not a["reembolso_pedido_em"]
-                              and _faz(a["ativada_em"]) < datetime.timedelta(days=7))
+    desde, r["em_teste"] = a["ativada_em"], False
+    if a["forma"] == "cartao_teste":   # os 7 dias de arrependimento contam da primeira cobrança, não do cadastro
+        pg = consulta("select min(criado_em) as quando from pagamentos where assinatura = %s", (a["id"],))[0]["quando"]
+        desde, r["em_teste"] = pg, bool(a["ativada_em"] and not pg)
+    r["pode_desistir"] = bool(desde and a["status"] in ("ativa", "cancelada") and not a["reembolso_pedido_em"]
+                              and _faz(desde) < datetime.timedelta(days=7))
     return r
 
 
@@ -328,6 +411,13 @@ def _vigente(aluno_id: str) -> dict | None:
 @rota.get("/assinatura")
 def ver(request: Request):
     u = _aluno(request)
+    for p in consulta("select * from assinaturas where aluno_id = %s and status = 'pendente' and asaas_checkout is not null", (u["id"],)):
+        if time.time() - _conferidas.get(p["id"], 0) > 4:   # voltou da página do cartão
+            _conferidas[p["id"]] = time.time()
+            try:
+                sincronizar_checkout(p)
+            except ErroAsaas:
+                pass
     acesso = situacao_acesso(u)
     al = consulta("select plano, plano_validade from alunos where id = %s", (u["id"],))[0]
     a = _vigente(u["id"]) if al["plano"] in NOMES else None
@@ -339,7 +429,8 @@ def ver(request: Request):
         except ErroAsaas:
             pass
     return {"acesso": acesso, "plano": al["plano"], "plano_validade": al["plano_validade"],
-            "assinatura": _resumo(a) if a else None, "pagamento_ligado": configurado()}
+            "assinatura": _resumo(a) if a else None, "pagamento_ligado": configurado(),
+            "teste_cartao_dias": dias_teste_cartao(u)}
 
 
 class Pedido(BaseModel):
@@ -387,7 +478,8 @@ def assinar(p: Pedido, request: Request):
     if not regra_de_acesso()["cobranca_ativa"] or not configurado():
         raise HTTPException(503, "O pagamento online ainda não está ligado.")
     # Anual no Pix Automático fica de fora: os bancos recusam a maioria dessas autorizações.
-    if p.plano not in NOMES or p.forma not in ("pix", "cartao", "pix_auto") or (p.forma == "pix_auto" and p.plano != "mensal"):
+    if (p.plano not in NOMES or p.forma not in ("pix", "cartao", "pix_auto", "cartao_teste")
+            or (p.forma in ("pix_auto", "cartao_teste") and p.plano != "mensal")):
         raise HTTPException(400, "Plano ou forma de pagamento inválida")
     doc = documento(p.cpf)
     acesso = situacao_acesso(u)
@@ -401,13 +493,16 @@ def assinar(p: Pedido, request: Request):
     parcelas = p.parcelas if p.plano == "anual" and p.forma == "cartao" else 1
     if not 1 <= parcelas <= int(planos["anual"].get("parcelas", 12)):
         raise HTTPException(400, "Número de parcelas inválido")
-    renova = p.plano == "mensal" and p.forma in ("cartao", "pix_auto")
+    renova = p.plano == "mensal" and p.forma in ("cartao", "pix_auto", "cartao_teste")
+    dias = dias_teste_cartao(u) if p.forma == "cartao_teste" else 0
+    if p.forma == "cartao_teste" and not dias:
+        raise HTTPException(409, "O período grátis com cartão vale uma vez, para quem ainda não assinou.")
     if p.plano == "mensal" and acesso["liberado"] and consulta(
             "select 1 from assinaturas where aluno_id = %s and status = 'ativa' and renova", (u["id"],)):
         raise HTTPException(409, "Seu plano mensal já renova sozinho. Não precisa pagar de novo.")
 
     for velha in consulta("select * from assinaturas where aluno_id = %s and status = 'pendente'", (u["id"],)):
-        if not velha["asaas_pagamento"] and not velha["asaas_autorizacao"]:
+        if not velha["asaas_pagamento"] and not velha["asaas_autorizacao"] and not velha.get("asaas_checkout"):
             if _faz(velha["criada_em"]) < datetime.timedelta(seconds=60):
                 raise HTTPException(429, "Já estamos gerando seu pagamento. Aguarde alguns segundos.")
         else:
@@ -419,7 +514,8 @@ def assinar(p: Pedido, request: Request):
             if agora["status"] != "pendente":
                 continue
             igual = (velha["plano"], velha["forma"], velha["parcelas"], float(velha["valor"])) == (p.plano, p.forma, parcelas, valor)
-            if igual and _faz(velha["criada_em"]) < datetime.timedelta(hours=12):
+            vale = datetime.timedelta(minutes=50) if velha["forma"] == "cartao_teste" else datetime.timedelta(hours=12)
+            if igual and _faz(velha["criada_em"]) < vale:
                 return _com_pix(velha)
         # Outro pagamento em aberto: apaga, para ninguém pagar duas vezes.
         if not _apagar_no_asaas(velha):
@@ -448,6 +544,21 @@ def assinar(p: Pedido, request: Request):
                 raise ErroAsaas(0, "O código Pix não foi gerado. Tente de novo.")
             a = consulta("update assinaturas set asaas_autorizacao = %s where id = %s returning *", (aut["id"], a["id"]))[0]
             return _com_pix(a, aut)
+        if p.forma == "cartao_teste":
+            site = os.environ.get("SITE_URL", "https://concursos.ensinoplus.com.br").rstrip("/") + "/"
+            ck = asaas("POST", "/checkouts", {
+                "billingTypes": ["CREDIT_CARD"], "chargeTypes": ["RECURRENT"], "minutesToExpire": 60,
+                "externalReference": f"{PREFIXO}{a['id']}", "customer": cliente,
+                "callback": {"successUrl": site, "cancelUrl": site, "expiredUrl": site},
+                "items": [{"name": NOMES[p.plano], "description": f"{dias} dias grátis", "quantity": 1, "value": valor,
+                           "imageBase64": _PONTO}],
+                "subscription": {"cycle": "MONTHLY", "nextDueDate": (hoje() + datetime.timedelta(days=dias)).isoformat()}})
+            a["asaas_checkout"] = ck["id"]
+            if not ck.get("link"):
+                raise ErroAsaas(0, "O link para cadastrar o cartão não foi gerado. Tente de novo.")
+            a = consulta("update assinaturas set asaas_checkout = %s, link = %s where id = %s returning *",
+                         (ck["id"], ck["link"], a["id"]))[0]
+            return _resumo(a)
         if renova:
             s = asaas("POST", "/subscriptions", corpo | {"cycle": "MONTHLY", "value": valor, "nextDueDate": hoje().isoformat()})
             a["asaas_assinatura"] = s["id"]
@@ -481,7 +592,7 @@ def conferir(aid: int, request: Request):
     if not linha:
         raise HTTPException(404, "Assinatura não encontrada")
     a = linha[0]
-    if a["status"] == "pendente" and (a["asaas_pagamento"] or a["asaas_autorizacao"]) and time.time() - _conferidas.get(aid, 0) > 4:
+    if a["status"] == "pendente" and (a["asaas_pagamento"] or a["asaas_autorizacao"] or a.get("asaas_checkout")) and time.time() - _conferidas.get(aid, 0) > 4:
         _conferidas[aid] = time.time()
         _conferir_no_asaas(a)
         a = consulta("select * from assinaturas where id = %s", (aid,))[0]
@@ -532,6 +643,12 @@ def aviso(corpo: dict, request: Request):
             return {"ok": True, "ignorado": True}
         _ou_tente_depois(lambda: sincronizar_autorizacao(a[0]))
         return {"ok": True}
+    if str(corpo.get("event") or "") == "CHECKOUT_PAID":
+        a = consulta("select * from assinaturas where asaas_checkout = %s", (str((corpo.get("checkout") or {}).get("id") or ""),))
+        if not a:
+            return {"ok": True, "ignorado": True}
+        _ou_tente_depois(lambda: sincronizar_checkout(a[0]))
+        return {"ok": True}
     pg = corpo.get("payment") or {}
     if not pg.get("id"):
         return {"ok": True, "ignorado": True}
@@ -567,7 +684,7 @@ def _aviso_pix_automatico(pg: dict) -> dict:
     pid, sub = str(pg["id"]), str(pg.get("subscription") or "")
 
     def dona():
-        return consulta("""select * from assinaturas where asaas_autorizacao is not null
+        return consulta("""select * from assinaturas where (asaas_autorizacao is not null or asaas_checkout is not null)
                            and (asaas_pagamento = %s or asaas_assinatura = %s)""", (pid, sub or None))
 
     achou = dona()
@@ -579,7 +696,12 @@ def _aviso_pix_automatico(pg: dict) -> dict:
                              and s.status in ('pendente', 'ativa')""", (str(pg.get("customer") or ""),))
         for a in soltas:
             _ou_tente_depois(lambda: sincronizar_autorizacao(a))
-        achou = dona() if soltas else []
+        cartoes = consulta("""select s.* from assinaturas s join asaas_clientes c on c.aluno_id = s.aluno_id
+                              where c.cliente = %s and s.asaas_checkout is not null and s.status = 'pendente'""",
+                           (str(pg.get("customer") or ""),))
+        for a in cartoes:
+            _ou_tente_depois(lambda: sincronizar_checkout(a))
+        achou = dona() if soltas or cartoes else []
         if not achou:
             return {"ok": True, "ignorado": True}
     real = _ou_tente_depois(lambda: asaas("GET", "/payments/" + urllib.parse.quote(pid, safe="")))

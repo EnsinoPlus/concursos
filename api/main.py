@@ -86,11 +86,11 @@ def regra_de_acesso() -> dict:
             v = linha[0]["valor"] if linha else {}
             cobrar = v.get("cobranca_ativa") is True
             _cache_acesso[1] = {"cobranca_ativa": cobrar, "teste_dias": int(v.get("teste_dias", 2)),
-                                "cobranca_desde": v.get("cobranca_desde"),
+                                "cobranca_desde": v.get("cobranca_desde"), "teste_cartao_dias": int(v.get("teste_cartao_dias", 30)),
                                 "login_obrigatorio": cobrar or v.get("login_obrigatorio", True) is not False}
         except Exception:
             if not _cache_acesso[1]:   # banco fora do ar logo na partida; depois disso vale a última regra lida
-                return {"cobranca_ativa": False, "teste_dias": 2, "cobranca_desde": None, "login_obrigatorio": True}
+                return {"cobranca_ativa": False, "teste_dias": 2, "cobranca_desde": None, "login_obrigatorio": True, "teste_cartao_dias": 0}
         _cache_acesso[0] = agora
     return _cache_acesso[1]
 
