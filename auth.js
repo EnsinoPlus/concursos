@@ -103,12 +103,15 @@ function htmlDestaque() {
     c.prova_data ? `Prova em <strong>${data(c.prova_data)}</strong>` : '',
     maior ? `Salários de até <strong>${esc(maior)}</strong>` : ''
   ].filter(Boolean);
-  return `<div class="mt-6 max-w-xl rounded-2xl bg-white/15 border border-white/60 p-5">
-      <span class="inline-block text-[10px] font-bold uppercase tracking-wider bg-yellow-400 text-indigo-950 px-2.5 py-1 rounded-full">Concurso em destaque</span>
-      <h2 class="text-xl font-extrabold mt-3">${esc(c.orgao)}</h2>
-      <p class="text-xs text-indigo-100 mt-1">${[c.banca ? 'Banca ' + esc(c.banca) : '', esc(c.cidades || '')].filter(Boolean).join(' · ')}</p>
-      <ul class="mt-3 space-y-1 text-sm">${linhas.map(t => `<li>${t}</li>`).join('')}</ul>
-      <div class="flex flex-wrap items-center gap-4 mt-4">
+  const local = [c.banca ? 'Banca ' + esc(c.banca) : '', esc(c.cidades || '')].filter(Boolean).join(' · ');
+  // Faixa no alto da área azul: aparece sem precisar rolar a tela.
+  return `<div class="rounded-2xl bg-white/15 border border-white/60 p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="min-w-0">
+        <p class="flex flex-wrap items-center gap-3"><span class="text-[10px] font-bold uppercase tracking-wider bg-yellow-400 text-indigo-950 px-2.5 py-1 rounded-full">Concurso em destaque</span>
+          <strong class="text-xl font-extrabold">${esc(c.orgao)}</strong><span class="text-xs text-indigo-100">${local}</span></p>
+        <p class="mt-2 flex flex-wrap gap-4 text-sm">${linhas.map(t => `<span>${t}</span>`).join('')}</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 shrink-0">
         <button type="button" onclick="irParaFormulario('criar')" class="toque px-4 py-2.5 rounded-xl text-xs font-bold bg-yellow-400 hover:bg-yellow-300 text-indigo-950">Estudar para este concurso</button>
         ${c.edital_url ? `<a href="${esc(c.edital_url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener" class="text-xs font-bold underline">Ver edital oficial</a>` : ''}
       </div>
@@ -187,6 +190,7 @@ function telaApresentacao(form) {
     <div aria-hidden="true" class="absolute inset-0 opacity-20" style="background-image:linear-gradient(rgba(255,255,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.12) 1px,transparent 1px);background-size:32px 32px"></div>
     <div aria-hidden="true" class="absolute -left-24 -top-24 w-96 h-96 rounded-full bg-yellow-400/25 blur-3xl"></div>
     <div class="relative max-w-6xl mx-auto px-5 py-12 lg:py-16 grid lg:grid-cols-[1.15fr_1fr] gap-10 items-center">
+      <div id="ap-destaque" class="lg:col-span-2 empty:hidden">${htmlDestaque()}</div>
       <div>
         <span class="inline-block text-[11px] font-bold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">TRT • TST • MPT • Auditoria-Fiscal do Trabalho</span>
         <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] mt-5">Seu plano de estudos para concursos, <span class="text-yellow-300">pronto para cada dia</span>.</h1>
@@ -195,7 +199,6 @@ function telaApresentacao(form) {
           ${['Mais de 24 mil questões de concursos', 'Cronograma montado a partir da data da sua prova', 'Seu progresso salvo na conta, em qualquer aparelho'].map(t => `<li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-yellow-400 text-indigo-950 flex items-center justify-center shrink-0"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>${t}</li>`).join('')}
         </ul>
         ${teste ? `<p class="mt-6 text-sm font-bold text-yellow-300">Teste grátis por ${teste}, sem cartão.</p>` : ''}
-        <div id="ap-destaque">${htmlDestaque()}</div>
       </div>
       <div class="w-full max-w-md lg:ml-auto text-slate-900 dark:text-slate-100">
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl shadow-indigo-950/40 border border-white/60 dark:border-slate-700 space-y-4">
