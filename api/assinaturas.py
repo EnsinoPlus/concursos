@@ -63,6 +63,7 @@ def preparar_tabelas():
             reembolso_pedido_em timestamptz)""")
         c.execute("alter table assinaturas add column if not exists asaas_autorizacao text")   # Pix Automático
         c.execute("alter table assinaturas add column if not exists asaas_checkout text")      # teste com cartão
+        c.execute("alter table assinaturas add column if not exists aceite_em timestamptz")    # aceitou a cobrança futura
         c.execute("create index if not exists assinaturas_aluno on assinaturas(aluno_id)")
         # Só um pagamento em aberto por aluno (protege contra clique duplo).
         c.execute("create unique index if not exists assinaturas_uma_pendente on assinaturas(aluno_id) where status = 'pendente'")
@@ -224,9 +225,27 @@ def sincronizar_checkout(a: dict):
                      where id = %s and plano <> 'bloqueado'""", (ate, linha["aluno_id"]))
         c.execute("update assinaturas set status = 'ativa', ativada_em = now(), asaas_assinatura = %s where id = %s",
                   (s["id"], a["id"]))
+    _confirmar_por_email(linha, ate)
     for p in pagos:   # se o Asaas tiver cobrado já na hora, o pagamento conta como qualquer outro
         if p.get("status") in PAGO:
             aplicar_pagamento(a["id"], p)
+
+
+def _confirmar_por_email(a: dict, ate: datetime.date):
+    """Manda a data e o valor da primeira cobrança. Falha no envio não desfaz o cadastro."""
+    try:
+        from contas import _enviar_email
+        al = consulta("select email, nome from alunos where id = %s", (a["aluno_id"],))[0]
+        quando, valor = ate.strftime("%d/%m/%Y"), f"R$ {float(a['valor']):.2f}".replace(".", ",")
+        site = os.environ.get("SITE_URL", "https://concursos.ensinoplus.com.br").rstrip("/") + "/"
+        _enviar_email(al["email"], al["nome"], "Cartão cadastrado: seu período grátis começou", "Seu período grátis começou",
+                      f"Seu cartão foi cadastrado. Você usa o Ensino Plus Concursos de graça até <strong>{quando}</strong>. "
+                      f"Nesse dia será feita a primeira cobrança de <strong>{valor}</strong>, que se repete todo mês. "
+                      "Para não pagar, entre no site antes dessa data, abra <strong>Planos</strong> e toque em "
+                      "<strong>Cancelar antes da cobrança</strong>.",
+                      "Ver meu plano", site, aviso="Se não foi você, entre no site e cancele, ou fale com a equipe Ensino Plus.")
+    except Exception as e:  # noqa: BLE001
+        print("Aviso: e-mail de confirmação do cartão não saiu, assinatura", a["id"], e)
 
 
 # ---------- CPF/CNPJ e datas ----------
@@ -438,6 +457,7 @@ class Pedido(BaseModel):
     forma: str
     parcelas: int = 1
     cpf: str = Field(max_length=30)
+    aceite: bool = False   # teste com cartão: a pessoa marcou que sabe da cobrança depois do período grátis
 
 
 def _cliente(u: dict, doc: str) -> str:
@@ -497,6 +517,8 @@ def assinar(p: Pedido, request: Request):
     dias = dias_teste_cartao(u) if p.forma == "cartao_teste" else 0
     if p.forma == "cartao_teste" and not dias:
         raise HTTPException(409, "O período grátis com cartão vale uma vez, para quem ainda não assinou.")
+    if p.forma == "cartao_teste" and not p.aceite:
+        raise HTTPException(400, "Marque que você está de acordo com a cobrança depois do período grátis.")
     if p.plano == "mensal" and acesso["liberado"] and consulta(
             "select 1 from assinaturas where aluno_id = %s and status = 'ativa' and renova", (u["id"],)):
         raise HTTPException(409, "Seu plano mensal já renova sozinho. Não precisa pagar de novo.")
@@ -556,7 +578,7 @@ def assinar(p: Pedido, request: Request):
             a["asaas_checkout"] = ck["id"]
             if not ck.get("link"):
                 raise ErroAsaas(0, "O link para cadastrar o cartão não foi gerado. Tente de novo.")
-            a = consulta("update assinaturas set asaas_checkout = %s, link = %s where id = %s returning *",
+            a = consulta("update assinaturas set asaas_checkout = %s, link = %s, aceite_em = now() where id = %s returning *",
                          (ck["id"], ck["link"], a["id"]))[0]
             return _resumo(a)
         if renova:

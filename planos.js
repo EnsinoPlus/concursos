@@ -81,7 +81,7 @@ function situacaoDoPlano(atual, validade, ass) {
   if (atual) {
     const renova = ass && ass.renova && ass.status === 'ativa';
     if (ass && ass.forma === 'cartao_teste' && ass.em_teste) return `<div class="space-y-3">
-      ${p(renova ? `<strong>Período grátis até ${validade}.</strong> A primeira cobrança de ${brl(ass.valor)} é nesse dia.` : `Você cancelou: usa até <strong>${validade}</strong> e não será cobrado.`)}
+      ${p(renova ? `✅ <strong>Cartão cadastrado. Período grátis até ${validade}.</strong> A primeira cobrança de ${brl(ass.valor)} é nesse dia, e a confirmação foi para o seu e-mail.` : `Você cancelou: usa até <strong>${validade}</strong> e não será cobrado.`)}
       ${renova ? `<button onclick="cancelarRenovacao()" class="${BOTAO2}">Cancelar antes da cobrança</button>` : ''}</div>`;
     return `<div class="space-y-3">
       ${p(`Seu plano: <strong>${NOME_PLANO[atual]}</strong>${validade ? (renova ? `. Próxima renovação em <strong>${validade}</strong>` : `, com acesso até <strong>${validade}</strong>`) : ''}.`)}
@@ -137,6 +137,7 @@ function telaCompra() {
     ${c.plano === 'anual' && c.forma === 'cartao' && max > 1 ? `<label class="text-xs font-bold block">Parcelas<select onchange="mudarCompra('parcelas', Number(this.value))" class="${campo}">${Array.from({ length: max }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === c.parcelas ? 'selected' : ''}>${n}x de ${brl(preco / n)}</option>`).join('')}</select></label>` : ''}
     <label class="text-xs font-bold block">CPF de quem vai pagar<input id="compra-cpf" required inputmode="numeric" maxlength="18" placeholder="000.000.000-00" value="${esc(c.cpf)}" class="${campo}" autocomplete="off">
       <span class="font-normal text-[11px] text-slate-500">Usado só para gerar a cobrança. Não fica guardado no site.</span></label>
+    ${c.forma === 'cartao_teste' ? `<label class="flex items-start gap-2 text-sm p-3 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950/40"><input id="compra-aceite" type="checkbox" required ${c.aceite ? 'checked' : ''} onchange="compra.aceite = this.checked" class="mt-1 shrink-0"><span>Sei que depois de ${diasNoCartao()} dias serão cobrados <strong>${brl(preco)} por mês</strong> no meu cartão, até eu cancelar. Cancelando antes, não pago nada.</span></label>` : ''}
     ${c.erro ? `<p class="text-xs p-3 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">${esc(c.erro)}</p>` : ''}
     <button ${c.enviando ? 'disabled' : ''} class="${BOTAO} w-full ${c.enviando ? 'opacity-70' : ''}">${c.enviando ? 'Gerando o pagamento...' : (c.forma === 'cartao_teste' ? 'Cadastrar o cartão' : c.forma === 'cartao' ? 'Ir para o cartão' : 'Gerar Pix')}</button>
     <p class="text-[11px] text-slate-500">Você pode desistir em até 7 dias, com devolução do valor.</p>
@@ -162,7 +163,7 @@ async function enviarCompra(ev) {
   if (!compra || compra.enviando) return;
   const c = compra;
   c.cpf = document.getElementById('compra-cpf').value; c.erro = ''; c.enviando = true; abrir('planos');
-  try { c.pedido = await apiAssinatura('', { plano: c.plano, forma: c.forma, parcelas: c.parcelas, cpf: c.cpf }); c.cpf = ''; }
+  try { c.pedido = await apiAssinatura('', { plano: c.plano, forma: c.forma, parcelas: c.parcelas, cpf: c.cpf, aceite: !!c.aceite }); c.cpf = ''; }
   catch (e) { c.erro = e.message; }
   c.enviando = false;
   if (compra !== c) return;   // o aluno voltou aos planos enquanto o pagamento era gerado
@@ -186,8 +187,10 @@ async function conferirPagamento(c) {
     compra = null; clearTimeout(relogioPagamento);
     const estavaSemAcesso = semAcesso();
     await carregarAssinatura();
-    avisoPerfil('Pagamento confirmado. Bons estudos!');
-    if (estavaSemAcesso) recarregarConteudo(); else if (estado.modulo === 'planos') abrir('planos');
+    const cartao = a.forma === 'cartao_teste';
+    avisoPerfil(cartao ? `Cartão cadastrado! Primeira cobrança de ${brl(a.valor)} só no fim do período grátis. Enviamos os detalhes por e-mail.` : 'Pagamento confirmado. Bons estudos!');
+    if (estavaSemAcesso) recarregarConteudo();
+    if (estado.modulo === 'planos' || cartao) abrir('planos');   // no cadastro do cartão, mostra a confirmação
   } else if (a.status !== 'pendente') {
     c.pedido = null; c.erro = a.forma === 'pix_auto' ? 'O Pix automático não foi autorizado pelo banco ou o código venceu. Tente de novo ou escolha outra forma de pagar.' : 'Este pagamento venceu. Gere outro para continuar.';
     if (estado.modulo === 'planos') abrir('planos');
