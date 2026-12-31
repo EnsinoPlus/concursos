@@ -1,5 +1,5 @@
 // ---------- APOSTILAS EM PDF ----------
-// Caderno automático: junta, por matéria, os tópicos, os flashcards e até 100 questões com gabarito no fim.
+// Caderno automático: junta, por matéria, os tópicos e até 100 questões com gabarito no fim.
 // O PDF é feito pelo próprio aparelho ("Salvar como PDF" na janela de impressão). Sem IA.
 let gerandoApostila = '';
 const QUESTOES_NA_APOSTILA = 100;
@@ -28,7 +28,7 @@ function renderApostilas() {
   const cartoes = concurso
     ? concurso.materias.map(x => cartao(x.titulo, x.arquivo ? 'Apostila disponível' : 'Apostila escrita em breve',
         (x.arquivo ? `<a href="${x.arquivo}" target="_blank" rel="noopener" class="${BOTAO}">Ler</a><a href="${x.arquivo}" download class="${BOTAO2}">Baixar</a>` : '') + caderno(x.id)))
-    : materiasDaArea().map(m => cartao(esc(MATERIAS[m].nome), `Até ${Math.min(QUESTOES_NA_APOSTILA, totalDaMateria(m))} questões com gabarito, flashcards e tópicos`, caderno(m)));
+    : materiasDaArea().map(m => cartao(esc(MATERIAS[m].nome), `Até ${Math.min(QUESTOES_NA_APOSTILA, totalDaMateria(m))} questões com gabarito e tópicos`, caderno(m)));
   document.getElementById('painel').innerHTML = `<div class="${CARTAO} space-y-4">
     ${cabecalhoModulo('Apostilas', 'Biblioteca de Apostilas', 'Apostilas por concurso e cadernos por matéria para salvar no seu aparelho.')}
     <div class="flex flex-wrap gap-2">${BIBLIOTECA.map(c => aba(c.id, c.nome)).join('')}${aba('materias', 'Minhas matérias')}</div>
@@ -55,7 +55,7 @@ async function gerarApostila(m) {
 
 function mostrarApostila(m, questoes) {
   fecharApostila();
-  const nome = esc(MATERIAS[m].nome), tops = MATERIAS[m].topicos || [], cards = FLASHCARDS.filter(f => f.materia === m);
+  const nome = esc(MATERIAS[m].nome), tops = MATERIAS[m].topicos || [];
   const texto = t => `<div style="white-space:pre-wrap">${esc(t || '')}</div>`;
   let textoAnterior = '';
   const lista = questoes.map((q, i) => {
@@ -85,7 +85,6 @@ function mostrarApostila(m, questoes) {
     <p>Ensino Plus Concursos</p><h1>Apostila de ${nome}</h1>
     <p>Material de estudo pessoal${usuario && usuario.email ? ` de ${esc(usuario.email)}` : ''}. Proibida a redistribuição.</p>
     ${tops.length ? `<h2>Tópicos</h2><ol>${tops.map(t => `<li>☐ ${esc(t)}</li>`).join('')}</ol>` : ''}
-    ${cards.length ? `<h2>Flashcards</h2>${cards.map(f => `<div class="ap-q"><b>${esc(f.frente)}</b>${texto(f.verso)}</div>`).join('')}` : ''}
     <h2>Questões</h2>${lista || '<p>Ainda não há questões desta matéria.</p>'}
     ${questoes.length ? `<h2>Gabarito</h2><p>${questoes.map((q, i) => `<span style="display:inline-block;min-width:72px"><b>${i + 1}</b> — ${esc(q.correta)}</span>`).join(' ')}</p>` : ''}
   </div>`;
