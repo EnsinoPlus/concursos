@@ -372,7 +372,7 @@ _baixadas_no_dia: dict[str, tuple[str, int]] = {}
 @app.post("/api/questoes/pacote")
 def pacote_de_questoes(corpo: Pacote, request: Request):
     """Pacote para estudar sem internet: vem COM gabarito, porque a correção acontece no aparelho.
-    O pacote fica guardado dentro do site (não vira arquivo) e há limite por download e por dia."""
+    Há limite por download e por dia. A apostila em PDF (apostila.js) usa este mesmo pacote."""
     exigir_acesso(request)
     try:
         dono = usuario_do_token(request)["id"]

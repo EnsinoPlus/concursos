@@ -73,6 +73,7 @@ const MODULOS = [
   { id: 'questoes', cor: 'indigo', nome: 'Caderno de Questões', icone: 'check-square', grupo: 'pratica', desc: 'Questões da sua área e das matérias básicas, com comentários dos alunos e cartão de respostas.' },
   { id: 'flashcards', cor: 'emerald', nome: 'Flashcards de Revisão', icone: 'layers', grupo: 'pratica', desc: 'Cartões de memorização que voltam na hora certa conforme sua avaliação.' },
   { id: 'baixadas', cor: 'emerald', nome: 'Questões Baixadas', icone: 'download', grupo: 'pratica', desc: 'Baixe questões neste aparelho e resolva mesmo sem internet. As respostas entram no seu desempenho.' },
+  { id: 'apostilas', cor: 'blue', nome: 'Biblioteca de Apostilas', icone: 'book-open', grupo: 'pratica', desc: 'Apostilas por concurso e cadernos de cada matéria, para salvar e imprimir.' },
   { id: 'redacao', cor: 'orange', nome: 'Redação e Discursiva', icone: 'pen-line', grupo: 'pratica', desc: 'Folha pautada com contador de linhas e roteiro de autoavaliação pelos critérios das bancas.' },
   { id: 'cronograma', cor: 'indigo', nome: 'Meu Cronograma', icone: 'calendar-days', grupo: 'estrategia', desc: 'Informe a data da prova, as horas por dia e os dias da semana: o site monta sua trilha de estudos.' },
   { id: 'concursos', cor: 'emerald', nome: 'Concursos Abertos', icone: 'megaphone', grupo: 'estrategia', desc: 'Datas, vagas, salários e cidades de prova de cada concurso, tirados do edital oficial.' },
@@ -87,7 +88,7 @@ const MODULOS = [
 
 // ---------- MENUS (topo no computador, barra embaixo no celular) ----------
 const MENUS = [
-  { id: 'estudar', nome: 'Estudar', icone: 'target', desc: 'Treinar a matéria: questões, revisão e seu plano de estudos.', itens: ['questoes', 'flashcards', 'cronograma', 'desempenho', 'mapa', 'redacao', 'baixadas', 'pegadinhas'] },
+  { id: 'estudar', nome: 'Estudar', icone: 'target', desc: 'Treinar a matéria: questões, revisão e seu plano de estudos.', itens: ['apostilas', 'questoes', 'flashcards', 'cronograma', 'desempenho', 'mapa', 'redacao', 'baixadas', 'pegadinhas'] },
   { id: 'editais', nome: 'Concursos e editais', icone: 'megaphone', desc: 'Extra para quem já escolheu a prova: concursos abertos, editais e recursos.', itens: ['concursos', 'edital', 'recursos'] }
 ];
 const MAIS_USADAS = ['questoes', 'flashcards', 'edital', 'desempenho'];
@@ -265,7 +266,7 @@ function abrir(modulo, rolarParaAreas) {
   const render = {
     inicio: renderInicio, questoes: renderQuestoes, flashcards: renderFlashcards, redacao: renderRedacao,
     cronograma: () => renderCronograma(), edital: () => paginaEdital(), simulado: () => renderEstatisticas(), desempenho: () => renderEstatisticas(), pegadinhas: renderPegadinhas, recursos: renderRecursos,
-    baixadas: () => renderBaixadas(),
+    baixadas: () => renderBaixadas(), apostilas: () => renderApostilas(),
     mapa: () => renderMapa(),
     concursos: () => renderConcursos(),
     perfil: () => renderPerfil(),
@@ -1119,6 +1120,7 @@ const GUIAS = {
   desempenho: ['Seus números vêm das questões respondidas.', 'Estude um pouco todo dia para manter a sequência.'],
   pegadinhas: ['Cole um trecho de lei, apostila ou questão.', 'Vermelho: palavras absolutas (sempre, nunca, somente).', 'Amarelo: exceções (salvo, exceto).', 'Azul: prazos e números, que as bancas adoram trocar.'],
   mapa: ['Quanto mais forte a cor, mais aquela matéria pesa nas provas da banca.', 'Toque no nome da matéria para ver os tópicos.', 'Toque numa cor para treinar as questões daquela banca.', 'Escolha as bancas e o período para comparar.'],
+  apostilas: ['Toque em "Gerar PDF" na matéria que quiser.', 'Confira o caderno e toque em "Salvar em PDF".', 'O material é para o seu estudo: não compartilhe.'],
   baixadas: ['Com internet, toque em "Baixar questões" e escolha as matérias.', 'Resolva o pacote mesmo sem conexão.', 'Quando a internet voltar, as respostas entram no seu desempenho.'],
   concursos: ['Pesquise pelo órgão, cargo, banca, cidade ou estado, ou use os filtros.', 'Toque num concurso para ver datas, cargos e vagas.', 'Toque em "Acompanhar concurso" para deixá-lo na tela inicial.', 'Confira sempre o edital oficial antes de se inscrever.'],
   perfil: ['Mantenha seus dados atualizados.', 'Seus dados ficam visíveis só para você e para a equipe Ensino Plus.'],
