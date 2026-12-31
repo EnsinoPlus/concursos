@@ -1120,7 +1120,7 @@ const GUIAS = {
   pegadinhas: ['Cole um trecho de lei, apostila ou questão.', 'Vermelho: palavras absolutas (sempre, nunca, somente).', 'Amarelo: exceções (salvo, exceto).', 'Azul: prazos e números, que as bancas adoram trocar.'],
   mapa: ['Quanto mais forte a cor, mais aquela matéria pesa nas provas da banca.', 'Toque no nome da matéria para ver os tópicos.', 'Toque numa cor para treinar as questões daquela banca.', 'Escolha as bancas e o período para comparar.'],
   baixadas: ['Com internet, toque em "Baixar questões" e escolha as matérias.', 'Resolva o pacote mesmo sem conexão.', 'Quando a internet voltar, as respostas entram no seu desempenho.'],
-  concursos: ['Use os filtros de situação, estado e área.', 'Toque num concurso para ver datas, cargos e vagas.', 'Toque em "Acompanhar concurso" para deixá-lo na tela inicial.', 'Confira sempre o edital oficial antes de se inscrever.'],
+  concursos: ['Pesquise pelo órgão, cargo, banca, cidade ou estado, ou use os filtros.', 'Toque num concurso para ver datas, cargos e vagas.', 'Toque em "Acompanhar concurso" para deixá-lo na tela inicial.', 'Confira sempre o edital oficial antes de se inscrever.'],
   perfil: ['Mantenha seus dados atualizados.', 'Seus dados ficam visíveis só para você e para a equipe Ensino Plus.'],
   recursos: ['Preencha os dados da questão e seus argumentos.', 'Cite a lei ou a fonte que sustenta o pedido.', 'Gere, revise e copie o texto para o sistema da banca.']
 };

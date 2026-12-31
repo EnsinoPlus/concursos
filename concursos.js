@@ -4,7 +4,7 @@
 // Os da área do aluno aparecem primeiro. "Estudar para este concurso" liga com o Caderno,
 // o Mapa de Calor e o Cronograma. Carregue depois de app.js, filtros.js e mapa.js.
 // =====================================================================
-const conc = { lista: null, carregando: false, erro: false, aberto: null, todosCargos: false, filtro: 'abertos', uf: '', todasAreas: false, areaId: '' };
+const conc = { lista: null, carregando: false, erro: false, aberto: null, todosCargos: false, filtro: 'abertos', uf: '', todasAreas: false, areaId: '', busca: '' };
 const SITUACAO_CONC = {
   aberto: ['Inscrições abertas', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'],
   em_breve: ['Inscrições em breve', 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'],
@@ -109,6 +109,42 @@ function listaOuOutros() {
   return [[], falta];
 }
 
+// ---------- Busca ----------
+// Procura em todos os concursos (sem os filtros), por órgão, banca, cargo, cidade, estado ou assunto do edital.
+const ESTADOS_NOME = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal Brasília', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
+function textoDoConcurso(c) {
+  const areas = AREAS.filter(x => (c.areas || []).includes(x.id)).map(x => x.nome);
+  // "Tribunal Regional do Trabalho" também é achado por "TRT" (iniciais das palavras com maiúscula).
+  const sigla = (String(c.orgao).match(/(?<![\p{L}\d])\p{Lu}/gu) || []).join('');
+  return semAcento([c.orgao, sigla, c.banca, nomeUf(c), ESTADOS_NOME[(c.uf || '').toUpperCase()], c.cidades, c.resumo, ...areas,
+    ...(c.cargos || []).map(g => g.nome)].filter(Boolean).join(' '));
+}
+function buscarConcursos(termo) {
+  const palavras = semAcento(termo).split(/[^a-z0-9]+/).filter(Boolean);
+  if (!palavras.length) return [];
+  // Sigla curta ("PE", "RJ") só vale como palavra inteira; o resto pode ser um pedaço.
+  const casa = (texto, p) => p.length <= 2 ? texto.split(/[^a-z0-9]+/).includes(p) : texto.includes(p);
+  const ordem = c => ({ aberto: 0, em_breve: 1, previsto: 2, suspenso: 3 })[c.situacao] ?? 4;
+  return (conc.lista || []).filter(c => { const t = textoDoConcurso(c); return palavras.every(p => casa(t, p)); })
+    .sort((a, b) => ordem(a) - ordem(b) || (a.inscricoes_fim || a.prova_data || '9999').localeCompare(b.inscricoes_fim || b.prova_data || '9999'));
+}
+function htmlResultados() {
+  if (conc.carregando || (!conc.lista && !conc.erro)) return '<p class="text-sm text-slate-500 flex items-center gap-2"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando os concursos...</p>';
+  if (conc.erro) return `<p class="text-sm text-rose-600">Não foi possível carregar os concursos. Verifique a conexão.</p><button onclick="carregarConcursos()" class="${BOTAO2}">Tentar de novo</button>`;
+  const buscando = !!conc.busca.trim();
+  const [l, recado] = buscando ? (x => [x, x.length ? `${x.length === 1 ? '1 concurso encontrado' : x.length + ' concursos encontrados'} em todo o site.` : 'Nenhum concurso com essa busca. Tente o nome do órgão, o cargo, a banca ou o estado.'])(buscarConcursos(conc.busca)) : listaOuOutros();
+  return (recado ? `<p role="status" class="text-sm rounded-xl p-3 bg-indigo-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">${recado}</p>` : '')
+    + (l.length ? `<div class="space-y-3">${l.map(cartaoConcurso).join('')}</div>` : '');
+}
+// Atualiza só os resultados, para o campo não perder o cursor enquanto a pessoa digita.
+function pesquisarConcursos(v) {
+  conc.busca = v;
+  const r = document.getElementById('conc-resultados'), f = document.getElementById('conc-filtros'); if (!r) return;
+  if (f) f.classList.toggle('hidden', !!v.trim());
+  r.innerHTML = htmlResultados(); icones();
+}
+function limparBuscaConc() { pesquisarConcursos(''); const i = document.getElementById('conc-busca'); if (i) { i.value = ''; i.focus(); } }
+
 function renderConcursos() {
   if (!conc.lista && !conc.carregando && !conc.erro) { carregarConcursos(); return; }
   const pn = document.getElementById('painel');
@@ -116,22 +152,20 @@ function renderConcursos() {
   const chip = (sel, texto, acao) => `<button onclick="${acao}" class="toque px-3 py-1.5 rounded-full text-xs font-bold border ${sel ? 'border-indigo-600 bg-indigo-600 text-white dark:border-yellow-300 dark:bg-yellow-300 dark:text-indigo-950' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'}">${texto}</button>`;
   const a = area(), ufs = (conc.lista || []).some(ehNacional) ? [...UFS].sort() : [...new Set((conc.lista || []).map(c => (c.uf || '').toUpperCase()).filter(Boolean))].sort();
   const topo = `${cabecalhoModulo('Concursos', 'Concursos abertos e previstos', 'Datas, vagas, salários e cidades de prova, tirados do edital oficial.')}
+    <div class="flex gap-2">
+      <input id="conc-busca" type="search" value="${esc(conc.busca).replace(/"/g, '&quot;')}" oninput="pesquisarConcursos(this.value)" aria-label="Pesquisar concursos e editais" placeholder="Pesquisar órgão, cargo, banca, cidade ou estado"
+        class="flex-1 min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white">
+      <button type="button" onclick="limparBuscaConc()" class="${BOTAO2}">Limpar</button>
+    </div>
+    <div id="conc-filtros" class="space-y-5 ${conc.busca.trim() ? 'hidden' : ''}">
     <div class="flex flex-wrap gap-2">${FILTROS_CONC.map(([v, t]) => chip(conc.filtro === v, t, `filtrarConcursos('filtro', '${v}')`)).join('')}</div>
     <div class="grid sm:grid-cols-2 gap-3">
       <label class="text-xs font-bold text-slate-500">Estado
         <select onchange="filtrarConcursos('uf', this.value)" class="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-white">
           <option value="">Todos</option>${ufs.map(u => `<option ${u === conc.uf ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
       <div class="sm:col-span-2 text-xs font-bold text-slate-500">Área<div class="mt-1 flex flex-wrap gap-2">${chip(conc.todasAreas || !(conc.areaId || estado.areaId), 'Todas', "filtrarConcursos('todasAreas', true)")}${AREAS.filter(x => !x.so_materias).map(x => chip(!conc.todasAreas && (conc.areaId || estado.areaId) === x.id, esc(x.nome), `filtrarConcursos('areaId', '${x.id}')`)).join('')}</div></div>
-    </div>`;
-  let corpo;
-  if (conc.carregando || (!conc.lista && !conc.erro)) corpo = '<p class="text-sm text-slate-500 flex items-center gap-2"><i data-lucide="loader" class="w-4 h-4 animate-spin"></i>Carregando os concursos...</p>';
-  else if (conc.erro) corpo = `<p class="text-sm text-rose-600">Não foi possível carregar os concursos. Verifique a conexão.</p><button onclick="carregarConcursos()" class="${BOTAO2}">Tentar de novo</button>`;
-  else {
-    const [l, recado] = listaOuOutros();
-    corpo = (recado ? `<p role="status" class="text-sm rounded-xl p-3 bg-indigo-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">${recado}</p>` : '')
-      + (l.length ? `<div class="space-y-3">${l.map(cartaoConcurso).join('')}</div>` : '');
-  }
-  pn.innerHTML = `<div class="${CARTAO} space-y-5">${topo}${corpo}
+    </div></div>`;
+  pn.innerHTML = `<div class="${CARTAO} space-y-5">${topo}<div id="conc-resultados" class="space-y-3">${htmlResultados()}</div>
     <p class="text-[11px] text-slate-500">Confira sempre o edital oficial antes de se inscrever: datas e regras podem mudar por retificação.</p></div>`;
   icones();
 }
